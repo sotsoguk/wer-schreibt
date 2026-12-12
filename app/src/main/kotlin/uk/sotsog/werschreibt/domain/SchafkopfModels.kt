@@ -1,0 +1,172 @@
+package uk.sotsog.werschreibt.domain
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class DisplayUnit(val label: String) {
+    EURO_CENT("Euro / Cent"),
+    POINTS("Punkte")
+}
+
+@Serializable
+enum class GameType(
+    val displayName: String,
+    val shortName: String,
+    val isSoloLike: Boolean,
+    val supportsLaufende: Boolean,
+    val supportsSchneiderSchwarz: Boolean
+) {
+    RUFSPIEL("Rufspiel", "Ruf", isSoloLike = false, supportsLaufende = true, supportsSchneiderSchwarz = true),
+    FARBSOLO("Farbsolo", "Solo", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true),
+    WENZ("Wenz", "Wenz", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true),
+    GEIER("Geier", "Geier", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true),
+    HOCHZEIT("Hochzeit", "Hochz.", isSoloLike = false, supportsLaufende = true, supportsSchneiderSchwarz = true),
+    RAMSCH("Ramsch", "Ramsch", isSoloLike = true, supportsLaufende = false, supportsSchneiderSchwarz = false),
+    KEIN_SPIEL("Kein Spiel", "Weiter", isSoloLike = false, supportsLaufende = false, supportsSchneiderSchwarz = false);
+
+    companion object {
+        val configurableTypes: List<GameType> = listOf(
+            RUFSPIEL, FARBSOLO, WENZ, GEIER, HOCHZEIT, RAMSCH
+        )
+    }
+}
+
+@Serializable
+enum class PassBehavior(val label: String) {
+    DOUBLE_NEXT("Nächster gibt & verdoppeln (max. 4×)"),
+    RAMSCH("Ramsch spielen")
+}
+
+@Serializable
+data class GameTypeConfig(
+    val enabled: Boolean = true,
+    val basePrice: Int = 10,
+    val minLaufende: Int = 3,
+    val maxLaufende: Int = 8,
+    val laufendePrice: Int = 10
+)
+
+@Serializable
+data class RuleSet(
+    val displayUnit: DisplayUnit = DisplayUnit.EURO_CENT,
+    val schneiderBonus: Int = 10,
+    val schwarzBonus: Int = 10,
+    val allowLegen: Boolean = true,
+    val allowSpritzen: Boolean = true,
+    val passBehavior: PassBehavior = PassBehavior.DOUBLE_NEXT,
+    val kreuzbockAfterWonSolo: Boolean = true,
+    val ramschDurchmarschPrice: Int = 50,
+    val gameConfigs: Map<GameType, GameTypeConfig> = defaultGameConfigs()
+) {
+    fun configFor(type: GameType): GameTypeConfig =
+        gameConfigs[type] ?: defaultGameConfigs()[type] ?: GameTypeConfig()
+
+    companion object {
+        fun defaultGameConfigs(): Map<GameType, GameTypeConfig> = mapOf(
+            GameType.RUFSPIEL to GameTypeConfig(
+                enabled = true, basePrice = 10, minLaufende = 3, maxLaufende = 8, laufendePrice = 10
+            ),
+            GameType.FARBSOLO to GameTypeConfig(
+                enabled = true, basePrice = 50, minLaufende = 3, maxLaufende = 8, laufendePrice = 10
+            ),
+            GameType.WENZ to GameTypeConfig(
+                enabled = true, basePrice = 50, minLaufende = 2, maxLaufende = 4, laufendePrice = 10
+            ),
+            GameType.GEIER to GameTypeConfig(
+                enabled = true, basePrice = 50, minLaufende = 2, maxLaufende = 4, laufendePrice = 10
+            ),
+            GameType.HOCHZEIT to GameTypeConfig(
+                enabled = true, basePrice = 10, minLaufende = 3, maxLaufende = 8, laufendePrice = 10
+            ),
+            GameType.RAMSCH to GameTypeConfig(
+                enabled = true, basePrice = 10, minLaufende = 0, maxLaufende = 0, laufendePrice = 0
+            )
+        )
+    }
+}
+
+@Serializable
+data class Player(
+    val id: String,
+    val name: String,
+    val isArchived: Boolean = false
+)
+
+@Serializable
+data class RoundEntry(
+    val gameType: GameType,
+    val playerSeatIndices: List<Int>,
+    val won: Boolean = true,
+    val isSchneider: Boolean = false,
+    val isSchwarz: Boolean = false,
+    val laufende: Int = 0,
+    val legenCount: Int = 0,
+    val spritzenCount: Int = 0,
+    val ramschJungfrauCount: Int = 0,
+    val isRamschDurchmarsch: Boolean = false
+)
+
+@Serializable
+data class RecordedRound(
+    val id: String,
+    val roundNumber: Int,
+    val dealerSeatIndex: Int,
+    val entry: RoundEntry,
+    val isKreuzbockRound: Boolean = false,
+    val kreuzbockRoundNumber: Int? = null,
+    val bockDoublingsUsed: Int = 0,
+    val totalMultiplier: Int = 1,
+    val singleShareAmount: Int = 0,
+    val deltas: List<Int> = listOf(0, 0, 0, 0),
+    val timestampEpochMillis: Long = 0L
+)
+
+@Serializable
+data class GameSession(
+    val id: String,
+    val title: String,
+    val createdAtEpochMillis: Long,
+    val closedAtEpochMillis: Long? = null,
+    val playerIds: List<String>,
+    val initialDealerSeatIndex: Int = 0,
+    val ruleSet: RuleSet = RuleSet(),
+    val rounds: List<RecordedRound> = emptyList()
+) {
+    val isClosed: Boolean get() = closedAtEpochMillis != null
+}
+
+data class SessionDerivedState(
+    val scores: List<Int>,
+    val currentDealerSeatIndex: Int,
+    val pendingBockDoublings: Int,
+    val remainingKreuzbockRounds: Int,
+    val nextKreuzbockIndex: Int?
+) {
+    val isKreuzbockActive: Boolean get() = remainingKreuzbockRounds > 0
+    val nextBockMultiplier: Int get() = 1 shl minOf(pendingBockDoublings, SchafkopfEngine.MAX_BOCK_DOUBLINGS_PER_ROUND)
+}
+
+@Serializable
+data class AppDatabaseState(
+    val players: List<Player> = emptyList(),
+    val sessions: List<GameSession> = emptyList(),
+    val activeSessionId: String? = null,
+    val defaultRuleSet: RuleSet = RuleSet()
+)
+
+fun formatAmount(amount: Int, unit: DisplayUnit, showPlusSign: Boolean = false): String {
+    val sign = when {
+        amount < 0 -> "-"
+        amount > 0 && showPlusSign -> "+"
+        else -> ""
+    }
+    val absVal = kotlin.math.abs(amount)
+    return when (unit) {
+        DisplayUnit.EURO_CENT -> {
+            val euros = absVal / 100
+            val cents = absVal % 100
+            "$sign$euros,${cents.toString().padStart(2, '0')} €"
+        }
+        DisplayUnit.POINTS -> "$sign$absVal Pkt"
+    }
+}

@@ -1,0 +1,358 @@
+package uk.sotsog.werschreibt.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import uk.sotsog.werschreibt.domain.DisplayUnit
+import uk.sotsog.werschreibt.domain.GameType
+import uk.sotsog.werschreibt.domain.GameTypeConfig
+import uk.sotsog.werschreibt.domain.PassBehavior
+import uk.sotsog.werschreibt.domain.RuleSet
+import uk.sotsog.werschreibt.domain.formatAmount
+import uk.sotsog.werschreibt.ui.AppUiState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RulesScreen(
+    uiState: AppUiState,
+    onUpdateRules: (RuleSet) -> Unit
+) {
+    val rules = uiState.activeSession?.takeIf { !it.isClosed }?.ruleSet ?: uiState.db.defaultRuleSet
+    val step = if (rules.displayUnit == DisplayUnit.EURO_CENT) 5 else 1
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Regeln & Tarife")
+                        Text(
+                            text = if (uiState.activeSession != null && !uiState.activeSession.isClosed) {
+                                "Gilt für aktives Spiel & neue Spiele"
+                            } else {
+                                "Standard-Vorlage für neue Spiele"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Einheit
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Anzeige-Einheit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            DisplayUnit.entries.forEachIndexed { idx, unit ->
+                                SegmentedButton(
+                                    selected = rules.displayUnit == unit,
+                                    onClick = { onUpdateRules(rules.copy(displayUnit = unit)) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, DisplayUnit.entries.size)
+                                ) {
+                                    Text(unit.label)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Allgemeine Regeln: Legen, Spritzen, Kreuzbock, Schneider/Schwarz, Durchmarsch
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Sonderregeln & Zuschläge", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+
+                        SwitchSettingRow(
+                            title = "Legen / Klopfen erlauben",
+                            subtitle = "Verdoppelt jeweils den Spielwert (×2)",
+                            checked = rules.allowLegen,
+                            onCheckedChange = { onUpdateRules(rules.copy(allowLegen = it)) }
+                        )
+                        SwitchSettingRow(
+                            title = "Spritzen (Kontra / Re) erlauben",
+                            subtitle = "Verdoppelt jeweils den Spielwert (×2)",
+                            checked = rules.allowSpritzen,
+                            onCheckedChange = { onUpdateRules(rules.copy(allowSpritzen = it)) }
+                        )
+                        SwitchSettingRow(
+                            title = "Kreuzbock nach gewonnenem Farbsolo",
+                            subtitle = "4 Spiele über Kreuz (1&3 vs. 2&4), automatisch ×2",
+                            checked = rules.kreuzbockAfterWonSolo,
+                            onCheckedChange = { onUpdateRules(rules.copy(kreuzbockAfterWonSolo = it)) }
+                        )
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                        PriceStepperRow(
+                            label = "Schneider-Aufschlag",
+                            amount = rules.schneiderBonus,
+                            unit = rules.displayUnit,
+                            step = step,
+                            onChange = { onUpdateRules(rules.copy(schneiderBonus = it)) }
+                        )
+                        PriceStepperRow(
+                            label = "Schwarz-Aufschlag (zusätzlich)",
+                            amount = rules.schwarzBonus,
+                            unit = rules.displayUnit,
+                            step = step,
+                            onChange = { onUpdateRules(rules.copy(schwarzBonus = it)) }
+                        )
+                        PriceStepperRow(
+                            label = "Ramsch Durchmarsch-Wert",
+                            amount = rules.ramschDurchmarschPrice,
+                            unit = rules.displayUnit,
+                            step = step,
+                            onChange = { onUpdateRules(rules.copy(ramschDurchmarschPrice = it)) }
+                        )
+                    }
+                }
+            }
+
+            // Verhalten bei "Kein Spiel"
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Wenn kein Spiel zustande kommt", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        PassBehavior.entries.forEach { behavior ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = rules.passBehavior == behavior,
+                                    onClick = { onUpdateRules(rules.copy(passBehavior = behavior)) }
+                                )
+                                Text(
+                                    text = behavior.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Spielarten-Konfiguration
+            item {
+                Text(
+                    text = "Spielarten & Laufende",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            items(GameType.configurableTypes, key = { it.name }) { type ->
+                val cfg = rules.configFor(type)
+                GameTypeConfigCard(
+                    type = type,
+                    config = cfg,
+                    unit = rules.displayUnit,
+                    priceStep = step,
+                    onChange = { updatedCfg ->
+                        val newMap = rules.gameConfigs.toMutableMap().apply { put(type, updatedCfg) }
+                        onUpdateRules(rules.copy(gameConfigs = newMap))
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun GameTypeConfigCard(
+    type: GameType,
+    config: GameTypeConfig,
+    unit: DisplayUnit,
+    priceStep: Int,
+    onChange: (GameTypeConfig) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(type.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Switch(
+                    checked = config.enabled,
+                    onCheckedChange = { onChange(config.copy(enabled = it)) }
+                )
+            }
+
+            if (config.enabled) {
+                HorizontalDivider()
+                PriceStepperRow(
+                    label = "Grundpreis",
+                    amount = config.basePrice,
+                    unit = unit,
+                    step = priceStep,
+                    onChange = { onChange(config.copy(basePrice = it)) }
+                )
+                if (type.supportsLaufende) {
+                    IntStepperRow(
+                        label = "Min. Laufende",
+                        value = config.minLaufende,
+                        min = 1,
+                        max = config.maxLaufende.coerceAtLeast(1),
+                        onChange = { onChange(config.copy(minLaufende = it)) }
+                    )
+                    IntStepperRow(
+                        label = "Max. Laufende",
+                        value = config.maxLaufende,
+                        min = config.minLaufende,
+                        max = 14,
+                        onChange = { onChange(config.copy(maxLaufende = it)) }
+                    )
+                    PriceStepperRow(
+                        label = "Preis pro Laufendem",
+                        amount = config.laufendePrice,
+                        unit = unit,
+                        step = priceStep,
+                        onChange = { onChange(config.copy(laufendePrice = it)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriceStepperRow(
+    label: String,
+    amount: Int,
+    unit: DisplayUnit,
+    step: Int,
+    onChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onChange((amount - step).coerceAtLeast(0)) }) {
+                Icon(Icons.Default.Remove, contentDescription = "Weniger")
+            }
+            Text(
+                text = formatAmount(amount, unit),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(68.dp),
+                textAlign = TextAlign.Center
+            )
+            IconButton(onClick = { onChange(amount + step) }) {
+                Icon(Icons.Default.Add, contentDescription = "Mehr")
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntStepperRow(
+    label: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    onChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onChange((value - 1).coerceAtLeast(min)) }) {
+                Icon(Icons.Default.Remove, contentDescription = "Weniger")
+            }
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(40.dp),
+                textAlign = TextAlign.Center
+            )
+            IconButton(onClick = { onChange((value + 1).coerceAtMost(max)) }) {
+                Icon(Icons.Default.Add, contentDescription = "Mehr")
+            }
+        }
+    }
+}
