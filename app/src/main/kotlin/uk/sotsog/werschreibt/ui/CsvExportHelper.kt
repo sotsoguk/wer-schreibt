@@ -40,6 +40,45 @@ object CsvExportHelper {
         }
     }
 
+    fun shareBackupJson(context: Context, backupJson: String, fileName: String) {
+        runCatching {
+            val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(exportDir, fileName)
+            file.writeText(backupJson, Charsets.UTF_8)
+
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Wer schreibt? Datensicherung")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Backup teilen"))
+        }.onFailure {
+            Toast.makeText(context, "Backup fehlgeschlagen: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun writeTextToUri(context: Context, uri: Uri, content: String, successMessage: String) {
+        runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            }
+            Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(context, "Speichern fehlgeschlagen: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun readTextFromUri(context: Context, uri: Uri): Result<String> = runCatching {
+        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            ?: throw IllegalStateException("Datei konnte nicht gelesen werden.")
+    }
+
     fun writeCsvToUri(
         context: Context,
         uri: Uri,

@@ -26,6 +26,12 @@ enum class AccentTheme(val label: String) {
 }
 
 @Serializable
+enum class TableLayoutMode(val label: String) {
+    SPLIT_COLUMNS("2 Spalten"),
+    SEATING_TABLE("Tischplan")
+}
+
+@Serializable
 enum class GameType(
     val displayName: String,
     val shortName: String,
@@ -170,7 +176,10 @@ data class AppDatabaseState(
     val activeSessionId: String? = null,
     val defaultRuleSet: RuleSet = RuleSet(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentTheme: AccentTheme = AccentTheme.SALBEI
+    val accentTheme: AccentTheme = AccentTheme.SALBEI,
+    val keepScreenOn: Boolean = false,
+    val largeTableMode: Boolean = false,
+    val tableLayoutMode: TableLayoutMode = TableLayoutMode.SPLIT_COLUMNS
 )
 
 fun formatAmount(amount: Int, unit: DisplayUnit, showPlusSign: Boolean = false): String {

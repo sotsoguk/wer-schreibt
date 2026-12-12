@@ -17,6 +17,7 @@ import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.RuleSet
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
+import uk.sotsog.werschreibt.domain.TableLayoutMode
 import uk.sotsog.werschreibt.domain.ThemeMode
 import java.io.File
 import java.util.UUID
@@ -24,6 +25,16 @@ import java.util.UUID
 class SchafkopfRepository(private val storageFile: File) {
 
     constructor(context: Context) : this(File(context.filesDir, "schafkopf_state.json"))
+
+    companion object {
+        @Volatile
+        private var instance: SchafkopfRepository? = null
+
+        fun getInstance(context: Context): SchafkopfRepository =
+            instance ?: synchronized(this) {
+                instance ?: SchafkopfRepository(context.applicationContext).also { instance = it }
+            }
+    }
 
     private val json = Json {
         prettyPrint = true
@@ -227,12 +238,31 @@ class SchafkopfRepository(private val storageFile: File) {
         }
     }
 
-    suspend fun updateAppearance(themeMode: ThemeMode? = null, accentTheme: AccentTheme? = null) {
+    suspend fun updateAppearance(
+        themeMode: ThemeMode? = null,
+        accentTheme: AccentTheme? = null,
+        keepScreenOn: Boolean? = null,
+        largeTableMode: Boolean? = null,
+        tableLayoutMode: TableLayoutMode? = null
+    ) {
         updateState { db ->
             db.copy(
                 themeMode = themeMode ?: db.themeMode,
-                accentTheme = accentTheme ?: db.accentTheme
+                accentTheme = accentTheme ?: db.accentTheme,
+                keepScreenOn = keepScreenOn ?: db.keepScreenOn,
+                largeTableMode = largeTableMode ?: db.largeTableMode,
+                tableLayoutMode = tableLayoutMode ?: db.tableLayoutMode
             )
         }
+    }
+
+    fun exportBackupJson(): String = json.encodeToString(_state.value)
+
+    fun parseBackupJson(rawJson: String): Result<AppDatabaseState> = runCatching {
+        json.decodeFromString<AppDatabaseState>(rawJson)
+    }
+
+    suspend fun restoreBackup(backup: AppDatabaseState) {
+        updateState { backup }
     }
 }

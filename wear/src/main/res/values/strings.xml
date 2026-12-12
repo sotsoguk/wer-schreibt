@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Wer schreibt?</string>
+    <string name="tile_label">Wer schreibt?</string>
+    <string name="tile_description">Zeigt den aktuellen Geber und alle 4 Schafkopf-Stände</string>
+</resources>

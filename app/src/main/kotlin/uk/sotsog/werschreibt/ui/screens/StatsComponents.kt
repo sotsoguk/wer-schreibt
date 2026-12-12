@@ -63,7 +63,7 @@ import uk.sotsog.werschreibt.ui.theme.PositiveGreenDark
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private val PlayerChartColors = listOf(
+internal val PlayerChartColors = listOf(
     Color(0xFF1B5E20), // Waldgrün
     Color(0xFFD84315), // Rostrot
     Color(0xFF1565C0), // Königsblau
@@ -471,7 +471,7 @@ private fun WinRateDonutChart(
 }
 
 @Composable
-private fun ScoreProgressionChart(
+internal fun ScoreProgressionChart(
     progression: List<List<Int>>,
     modifier: Modifier = Modifier
 ) {

@@ -33,3 +33,4 @@ plugins {
 rootProject.name = "WerSchreibt"
 
 include(":app")
+include(":wear")

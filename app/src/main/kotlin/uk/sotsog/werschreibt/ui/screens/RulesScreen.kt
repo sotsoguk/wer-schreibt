@@ -18,7 +18,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -36,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +54,7 @@ import uk.sotsog.werschreibt.domain.GameType
 import uk.sotsog.werschreibt.domain.GameTypeConfig
 import uk.sotsog.werschreibt.domain.PassBehavior
 import uk.sotsog.werschreibt.domain.RuleSet
+import uk.sotsog.werschreibt.domain.TableLayoutMode
 import uk.sotsog.werschreibt.domain.ThemeMode
 import uk.sotsog.werschreibt.domain.formatAmount
 import uk.sotsog.werschreibt.ui.AppUiState
@@ -59,7 +66,13 @@ fun RulesScreen(
     uiState: AppUiState,
     onUpdateRules: (RuleSet) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
-    onSetAccentTheme: (AccentTheme) -> Unit
+    onSetAccentTheme: (AccentTheme) -> Unit,
+    onSetKeepScreenOn: (Boolean) -> Unit,
+    onSetLargeTableMode: (Boolean) -> Unit,
+    onSetTableLayoutMode: (TableLayoutMode) -> Unit,
+    onSaveBackup: () -> Unit,
+    onShareBackup: () -> Unit,
+    onRestoreBackup: () -> Unit
 ) {
     val rules = uiState.activeSession?.takeIf { !it.isClosed }?.ruleSet ?: uiState.db.defaultRuleSet
     val step = if (rules.displayUnit == DisplayUnit.POINTS) 1 else 5
@@ -130,6 +143,73 @@ fun RulesScreen(
                                     label = { Text(accent.label) }
                                 )
                             }
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                        Text("Spieltisch-Layout", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            TableLayoutMode.entries.forEachIndexed { idx, mode ->
+                                SegmentedButton(
+                                    selected = uiState.db.tableLayoutMode == mode,
+                                    onClick = { onSetTableLayoutMode(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, TableLayoutMode.entries.size)
+                                ) {
+                                    Text(mode.label)
+                                }
+                            }
+                        }
+                        SwitchSettingRow(
+                            title = "Bildschirm aktiv lassen",
+                            subtitle = "Verhindert Standby am Spieltisch (ideal für Tablets)",
+                            checked = uiState.db.keepScreenOn,
+                            onCheckedChange = onSetKeepScreenOn
+                        )
+                        SwitchSettingRow(
+                            title = "Großschrift am Spieltisch",
+                            subtitle = "Größere Stände & Geber-Anzeige für bessere Lesbarkeit",
+                            checked = uiState.db.largeTableMode,
+                            onCheckedChange = onSetLargeTableMode
+                        )
+                    }
+                }
+            }
+
+            // Datensicherung (Backup & Wiederherstellung)
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Datensicherung (Backup)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Sichere alle ${uiState.db.sessions.size} Spiele, ${uiState.db.players.size} Spieler und Einstellungen als JSON-Datei, z. B. für ein neues Handy.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(onClick = onSaveBackup, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sichern")
+                            }
+                            OutlinedButton(onClick = onShareBackup, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Teilen")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onRestoreBackup,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Backup wiederherstellen")
                         }
                     }
                 }

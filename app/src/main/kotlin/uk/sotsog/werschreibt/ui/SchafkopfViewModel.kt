@@ -17,6 +17,7 @@ import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.RuleSet
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
 import uk.sotsog.werschreibt.domain.SessionDerivedState
+import uk.sotsog.werschreibt.domain.TableLayoutMode
 import uk.sotsog.werschreibt.domain.ThemeMode
 
 data class AppUiState(
@@ -31,7 +32,7 @@ data class AppUiState(
 
 class SchafkopfViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = SchafkopfRepository(application.applicationContext)
+    private val repository = SchafkopfRepository.getInstance(application.applicationContext)
 
     val uiState: StateFlow<AppUiState> = repository.state
         .map { db ->
@@ -125,5 +126,25 @@ class SchafkopfViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setAccentTheme(accentTheme: AccentTheme) {
         viewModelScope.launch { repository.updateAppearance(accentTheme = accentTheme) }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { repository.updateAppearance(keepScreenOn = enabled) }
+    }
+
+    fun setLargeTableMode(enabled: Boolean) {
+        viewModelScope.launch { repository.updateAppearance(largeTableMode = enabled) }
+    }
+
+    fun setTableLayoutMode(mode: TableLayoutMode) {
+        viewModelScope.launch { repository.updateAppearance(tableLayoutMode = mode) }
+    }
+
+    fun exportBackupJson(): String = repository.exportBackupJson()
+
+    fun parseBackupJson(rawJson: String): Result<AppDatabaseState> = repository.parseBackupJson(rawJson)
+
+    fun restoreBackup(backup: AppDatabaseState) {
+        viewModelScope.launch { repository.restoreBackup(backup) }
     }
 }
