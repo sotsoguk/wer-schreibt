@@ -38,6 +38,7 @@ data class PlayerStatistics(
     val roundsWon: Int,
     val roundsLost: Int,
     val totalBalanceEuroCent: Int,
+    val totalBalanceDmPfennig: Int,
     val totalBalancePoints: Int,
     val bestSingleWin: Int,
     val worstSingleLoss: Int,
@@ -140,6 +141,7 @@ object SchafkopfStatsCalculator {
         var wins = 0
         var losses = 0
         var balanceEuro = 0
+        var balanceDm = 0
         var balancePoints = 0
         var bestWin = 0
         var worstLoss = 0
@@ -160,10 +162,10 @@ object SchafkopfStatsCalculator {
                 if (round.entry.gameType == GameType.KEIN_SPIEL) continue
                 totalRounds++
                 val delta = round.deltas.getOrElse(seatIndex) { 0 }
-                if (session.ruleSet.displayUnit == DisplayUnit.EURO_CENT) {
-                    balanceEuro += delta
-                } else {
-                    balancePoints += delta
+                when (session.ruleSet.displayUnit) {
+                    DisplayUnit.EURO_CENT -> balanceEuro += delta
+                    DisplayUnit.DM_PFENNIG -> balanceDm += delta
+                    DisplayUnit.POINTS -> balancePoints += delta
                 }
 
                 if (delta > 0) {
@@ -209,6 +211,7 @@ object SchafkopfStatsCalculator {
             roundsWon = wins,
             roundsLost = losses,
             totalBalanceEuroCent = balanceEuro,
+            totalBalanceDmPfennig = balanceDm,
             totalBalancePoints = balancePoints,
             bestSingleWin = bestWin,
             worstSingleLoss = worstLoss,

@@ -54,7 +54,9 @@ import uk.sotsog.werschreibt.domain.GameTypeStat
 import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.SchafkopfStatsCalculator
 import uk.sotsog.werschreibt.domain.formatAmount
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import uk.sotsog.werschreibt.ui.theme.NegativeRed
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import uk.sotsog.werschreibt.ui.theme.NegativeRedDark
 import uk.sotsog.werschreibt.ui.theme.PositiveGreen
 import uk.sotsog.werschreibt.ui.theme.PositiveGreenDark
@@ -245,7 +247,7 @@ fun PlayerStatsSheet(
     val stats = remember(player, allSessions) {
         SchafkopfStatsCalculator.calculatePlayerStats(player, allSessions)
     }
-    val dark = isSystemInDarkTheme()
+    val dark = LocalAppDarkTheme.current
     val winColor = if (dark) PositiveGreenDark else PositiveGreen
     val lossColor = if (dark) NegativeRedDark else NegativeRed
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -305,12 +307,20 @@ fun PlayerStatsSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (stats.totalBalanceEuroCent != 0 || stats.totalBalancePoints == 0) {
+                            if (stats.totalBalanceEuroCent != 0 || (stats.totalBalanceDmPfennig == 0 && stats.totalBalancePoints == 0)) {
                                 Text(
                                     text = "Bilanz: ${formatAmount(stats.totalBalanceEuroCent, DisplayUnit.EURO_CENT, showPlusSign = true)}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (stats.totalBalanceEuroCent >= 0) winColor else lossColor
+                                )
+                            }
+                            if (stats.totalBalanceDmPfennig != 0) {
+                                Text(
+                                    text = "DM-Bilanz: ${formatAmount(stats.totalBalanceDmPfennig, DisplayUnit.DM_PFENNIG, showPlusSign = true)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (stats.totalBalanceDmPfennig >= 0) winColor else lossColor
                                 )
                             }
                             if (stats.totalBalancePoints != 0) {

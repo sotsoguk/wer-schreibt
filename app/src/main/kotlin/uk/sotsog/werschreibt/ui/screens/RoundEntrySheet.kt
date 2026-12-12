@@ -51,7 +51,9 @@ import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
 import uk.sotsog.werschreibt.domain.SessionDerivedState
 import uk.sotsog.werschreibt.domain.formatAmount
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import uk.sotsog.werschreibt.ui.theme.NegativeRed
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import uk.sotsog.werschreibt.ui.theme.NegativeRedDark
 import uk.sotsog.werschreibt.ui.theme.PositiveGreen
 import uk.sotsog.werschreibt.ui.theme.PositiveGreenDark
@@ -401,7 +403,7 @@ fun RoundEntrySheet(
 
                 // Live-Vorschau
                 if (previewRound != null) {
-                    val dark = isSystemInDarkTheme()
+                    val dark = LocalAppDarkTheme.current
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)

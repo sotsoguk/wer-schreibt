@@ -66,7 +66,9 @@ import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.SessionDerivedState
 import uk.sotsog.werschreibt.domain.formatAmount
 import uk.sotsog.werschreibt.ui.AppUiState
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import uk.sotsog.werschreibt.ui.theme.NegativeRed
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import uk.sotsog.werschreibt.ui.theme.NegativeRedDark
 import uk.sotsog.werschreibt.ui.theme.PositiveGreen
 import uk.sotsog.werschreibt.ui.theme.PositiveGreenDark
@@ -625,7 +627,7 @@ private fun PlayerScoreCard(
     unit: DisplayUnit,
     modifier: Modifier = Modifier
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalAppDarkTheme.current
     val scoreColor = when {
         score > 0 -> if (dark) PositiveGreenDark else PositiveGreen
         score < 0 -> if (dark) NegativeRedDark else NegativeRed
@@ -693,7 +695,7 @@ private fun RoundHistoryCard(
     canDelete: Boolean,
     onDelete: () -> Unit
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalAppDarkTheme.current
     val dealerName = players.getOrNull(round.dealerSeatIndex)?.name ?: "?"
 
     val titleText = buildString {

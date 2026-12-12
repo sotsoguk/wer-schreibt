@@ -5,7 +5,24 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class DisplayUnit(val label: String) {
     EURO_CENT("Euro / Cent"),
+    DM_PFENNIG("DM / Pfennig"),
     POINTS("Punkte")
+}
+
+@Serializable
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Hell"),
+    DARK("Dunkel")
+}
+
+@Serializable
+enum class AccentTheme(val label: String) {
+    SALBEI("Salbei (Icon)"),
+    WALDGRUEN("Wirtshaus"),
+    BAYERNBLAU("Bayernblau"),
+    HERZROT("Weinrot"),
+    SCHIEFER("Schiefer")
 }
 
 @Serializable
@@ -151,7 +168,9 @@ data class AppDatabaseState(
     val players: List<Player> = emptyList(),
     val sessions: List<GameSession> = emptyList(),
     val activeSessionId: String? = null,
-    val defaultRuleSet: RuleSet = RuleSet()
+    val defaultRuleSet: RuleSet = RuleSet(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentTheme: AccentTheme = AccentTheme.SALBEI
 )
 
 fun formatAmount(amount: Int, unit: DisplayUnit, showPlusSign: Boolean = false): String {
@@ -166,6 +185,11 @@ fun formatAmount(amount: Int, unit: DisplayUnit, showPlusSign: Boolean = false):
             val euros = absVal / 100
             val cents = absVal % 100
             "$sign$euros,${cents.toString().padStart(2, '0')} €"
+        }
+        DisplayUnit.DM_PFENNIG -> {
+            val mark = absVal / 100
+            val pfennig = absVal % 100
+            "$sign$mark,${pfennig.toString().padStart(2, '0')} DM"
         }
         DisplayUnit.POINTS -> "$sign$absVal Pkt"
     }

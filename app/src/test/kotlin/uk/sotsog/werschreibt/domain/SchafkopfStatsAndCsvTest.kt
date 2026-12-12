@@ -74,5 +74,7 @@ class SchafkopfStatsAndCsvTest {
         assertTrue(csv.contains("Farbsolo"))
         assertTrue(csv.contains("Kreuzbock"))
         assertTrue(csv.contains("1,50"))
+        assertEquals("+0,50 DM", formatAmount(50, DisplayUnit.DM_PFENNIG, showPlusSign = true))
+        assertEquals("-1,20 DM", formatAmount(-120, DisplayUnit.DM_PFENNIG))
     }
 }

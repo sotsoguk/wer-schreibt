@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import uk.sotsog.werschreibt.data.SchafkopfRepository
+import uk.sotsog.werschreibt.domain.AccentTheme
 import uk.sotsog.werschreibt.domain.AppDatabaseState
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.Player
@@ -16,6 +17,7 @@ import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.RuleSet
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
 import uk.sotsog.werschreibt.domain.SessionDerivedState
+import uk.sotsog.werschreibt.domain.ThemeMode
 
 data class AppUiState(
     val db: AppDatabaseState = AppDatabaseState(),
@@ -115,5 +117,13 @@ class SchafkopfViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateRules(ruleSet: RuleSet, applyToActiveSession: Boolean = true) {
         viewModelScope.launch { repository.updateRules(ruleSet, applyToActiveSession) }
+    }
+
+    fun setThemeMode(themeMode: ThemeMode) {
+        viewModelScope.launch { repository.updateAppearance(themeMode = themeMode) }
+    }
+
+    fun setAccentTheme(accentTheme: AccentTheme) {
+        viewModelScope.launch { repository.updateAppearance(accentTheme = accentTheme) }
     }
 }

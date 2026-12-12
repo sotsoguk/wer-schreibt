@@ -10,12 +10,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import uk.sotsog.werschreibt.domain.AccentTheme
 import uk.sotsog.werschreibt.domain.AppDatabaseState
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.RuleSet
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
+import uk.sotsog.werschreibt.domain.ThemeMode
 import java.io.File
 import java.util.UUID
 
@@ -222,6 +224,15 @@ class SchafkopfRepository(private val storageFile: File) {
                 db.sessions
             }
             db.copy(defaultRuleSet = ruleSet, sessions = updatedSessions)
+        }
+    }
+
+    suspend fun updateAppearance(themeMode: ThemeMode? = null, accentTheme: AccentTheme? = null) {
+        updateState { db ->
+            db.copy(
+                themeMode = themeMode ?: db.themeMode,
+                accentTheme = accentTheme ?: db.accentTheme
+            )
         }
     }
 }

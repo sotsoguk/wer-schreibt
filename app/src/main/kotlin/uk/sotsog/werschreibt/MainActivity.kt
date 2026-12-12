@@ -54,9 +54,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            WerSchreibtTheme {
-                SchafkopfApp()
-            }
+            SchafkopfApp()
         }
     }
 }
@@ -83,6 +81,10 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
         pendingSaveSession = null
     }
 
+    WerSchreibtTheme(
+        themeMode = uiState.db.themeMode,
+        accentTheme = uiState.db.accentTheme
+    ) {
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -132,7 +134,9 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                 )
                 AppTab.RULES -> RulesScreen(
                     uiState = uiState,
-                    onUpdateRules = { viewModel.updateRules(it, applyToActiveSession = true) }
+                    onUpdateRules = { viewModel.updateRules(it, applyToActiveSession = true) },
+                    onSetThemeMode = { viewModel.setThemeMode(it) },
+                    onSetAccentTheme = { viewModel.setAccentTheme(it) }
                 )
             }
         }
@@ -171,5 +175,6 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                 currentTab = AppTab.TABLE
             }
         )
+    }
     }
 }

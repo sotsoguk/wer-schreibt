@@ -11,7 +11,7 @@ Eine schlanke, **100 % offline-fähige** Android-App (Kotlin & Jetpack Compose),
 Die jeweils aktuelle, signierte Android-APK findest du direkt unter **[Releases](../../releases/latest)**.
 
 ### Installation auf Android
-1. `WerSchreibt-v1.1.apk` aus dem neuesten Release herunterladen.
+1. `WerSchreibt-v1.2.apk` aus dem neuesten Release herunterladen.
 2. Die Datei auf dem Android-Handy antippen.
 3. Einmalig **„Aus dieser Quelle zulassen“** erlauben (und bei Google Play Protect ggf. *Weitere Details → Trotzdem installieren*).
 
@@ -19,7 +19,7 @@ Die jeweils aktuelle, signierte Android-APK findest du direkt unter **[Releases]
 
 - **Fokus aufs aktive Spiel:** Immer ein aktives Spiel direkt im Blick — Spiele können mit Datum geschlossen, archiviert, wieder geladen oder neu erstellt werden.
 - **4 Spieler & Geber-Anzeige:** Spielerverwaltung, freie Sitzreihenfolge zu Spielbeginn, automatische Geber-Rotation (inkl. Korrekturmöglichkeit).
-- **Konfigurierbares Regelwerk (Euro/Cent oder Punkte):**
+- **Konfigurierbares Regelwerk (Euro/Cent, DM/Pfennig oder Punkte):**
   - Spielarten einzeln ein-/ausschaltbar: **Rufspiel, Farbsolo, Wenz, Geier, Hochzeit, Ramsch**
   - Grundpreise, **Laufende Trümpfe** (Minimum, Maximum & Preis pro Laufendem)
   - **Schneider** & **Schwarz** Zuschläge
@@ -32,6 +32,7 @@ Die jeweils aktuelle, signierte Android-APK findest du direkt unter **[Releases]
   - Pro Spiel: Punkteverlauf als Liniendiagramm, teuerstes Spiel, Spielarten-Verteilung, Bock-/Kreuzbock-Übersicht.
   - Pro Spieler: Gewinnquote als Ring-Diagramm, Gesamtbilanz, Solo-Quote, Ramsch-Bilanz und Spielarten-Auswertung.
 - **CSV-Export:** Jedes Spiel als Excel-kompatible CSV-Datei teilen oder direkt auf dem Gerät speichern.
+- **Erscheinungsbild:** Wahlweise Hell-, Dunkel- oder Systemmodus sowie 5 harmonische Akzentfarben (Salbei, Wirtshaus, Bayernblau, Weinrot, Schiefer).
 
 ## Selbst bauen
 

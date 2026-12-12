@@ -112,7 +112,7 @@ object SchafkopfCsvExporter {
     }
 
     private fun formatCsvNumber(amount: Int, unit: DisplayUnit): String = when (unit) {
-        DisplayUnit.EURO_CENT -> {
+        DisplayUnit.EURO_CENT, DisplayUnit.DM_PFENNIG -> {
             val sign = if (amount < 0) "-" else ""
             val abs = kotlin.math.abs(amount)
             "$sign${abs / 100},${(abs % 100).toString().padStart(2, '0')}"
