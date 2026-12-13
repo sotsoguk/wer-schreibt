@@ -56,6 +56,7 @@ object SchafkopfCsvExporter {
             "Legen",
             "Spritzen",
             "Gesamt-Faktor",
+            "Tout",
             "Schneider",
             "Schwarz",
             "Laufende",
@@ -80,7 +81,13 @@ object SchafkopfCsvExporter {
                 round.roundNumber.toString(),
                 if (round.timestampEpochMillis > 0L) dateFmt.format(Date(round.timestampEpochMillis)) else "",
                 csvEscape(dealer),
-                csvEscape(if (round.isKreuzbockRound) "Kreuzbock" else round.entry.gameType.displayName),
+                csvEscape(
+                    when {
+                        round.isKreuzbockRound -> "Kreuzbock"
+                        round.entry.isTout -> "${round.entry.gameType.displayName} Tout"
+                        else -> round.entry.gameType.displayName
+                    }
+                ),
                 csvEscape(actors),
                 resultText,
                 if (round.isKreuzbockRound) "Ja (#${round.kreuzbockRoundNumber ?: ""})" else "Nein",
@@ -88,6 +95,7 @@ object SchafkopfCsvExporter {
                 round.entry.legenCount.toString(),
                 round.entry.spritzenCount.toString(),
                 "x${round.totalMultiplier}",
+                if (round.entry.isTout) "Ja" else "Nein",
                 if (round.entry.isSchneider) "Ja" else "Nein",
                 if (round.entry.isSchwarz) "Ja" else "Nein",
                 round.entry.laufende.toString(),

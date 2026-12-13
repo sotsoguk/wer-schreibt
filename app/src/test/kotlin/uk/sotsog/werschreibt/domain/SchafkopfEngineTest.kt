@@ -188,4 +188,66 @@ class SchafkopfEngineTest {
         assertEquals(1, cleaned.rounds.first().totalMultiplier)
         assertEquals(listOf(10, 10, -10, -10), cleaned.rounds.first().deltas)
     }
+
+    @Test
+    fun tout_doubles_solo_value_ignores_schneider_schwarz_and_keeps_laufende() {
+        var session = newSession(RuleSet(kreuzbockAfterWonSolo = true))
+
+        // Wenz Tout gewonnen mit 3 Laufenden (50 + 30 = 80), Tout -> x2 = 160 pro Gegner (+480 für Alleinspieler)
+        // Schneider/Schwarz werden bei Tout ignoriert
+        session = session.play(
+            RoundEntry(
+                gameType = GameType.WENZ,
+                playerSeatIndices = listOf(1),
+                won = true,
+                isTout = true,
+                isSchneider = true,
+                isSchwarz = true,
+                laufende = 3
+            )
+        )
+        val wenzTout = session.rounds.last()
+        assertTrue(wenzTout.entry.isTout)
+        assertFalse(wenzTout.entry.isSchneider)
+        assertFalse(wenzTout.entry.isSchwarz)
+        assertEquals(2, wenzTout.totalMultiplier)
+        assertEquals(listOf(-160, 480, -160, -160), wenzTout.deltas)
+        assertFalse(SchafkopfEngine.deriveState(session).isKreuzbockActive)
+
+        // Farbsolo Tout gewonnen -> x2 (= 100 pro Gegner) UND startet Kreuzbock
+        session = session.play(
+            RoundEntry(
+                gameType = GameType.FARBSOLO,
+                playerSeatIndices = listOf(0),
+                won = true,
+                isTout = true
+            )
+        )
+        assertEquals(listOf(300, -100, -100, -100), session.rounds.last().deltas)
+        assertTrue(SchafkopfEngine.deriveState(session).isKreuzbockActive)
+    }
+
+    @Test
+    fun sie_uses_configurable_price_and_always_wins_for_solo_player() {
+        val customConfigs = RuleSet.defaultGameConfigs().toMutableMap().apply {
+            put(GameType.SIE, GameTypeConfig(enabled = true, basePrice = 250, minLaufende = 0, maxLaufende = 0, laufendePrice = 0))
+        }
+        var session = newSession(RuleSet(gameConfigs = customConfigs, kreuzbockAfterWonSolo = true))
+
+        // Sie mit 1x Legen (x2): 250 * 2 = 500 pro Gegner -> +1500 für Sitz 2
+        session = session.play(
+            RoundEntry(
+                gameType = GameType.SIE,
+                playerSeatIndices = listOf(2),
+                won = false, // wird automatisch auf true korrigiert
+                legenCount = 1
+            )
+        )
+        val sieRound = session.rounds.last()
+        assertTrue(sieRound.entry.won)
+        assertFalse(sieRound.entry.isTout)
+        assertEquals(2, sieRound.totalMultiplier)
+        assertEquals(listOf(-500, -500, 1500, -500), sieRound.deltas)
+        assertFalse(SchafkopfEngine.deriveState(session).isKreuzbockActive)
+    }
 }

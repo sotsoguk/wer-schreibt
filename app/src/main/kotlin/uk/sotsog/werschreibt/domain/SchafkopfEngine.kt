@@ -85,7 +85,7 @@ object SchafkopfEngine {
                 id = roundId,
                 roundNumber = roundNumber,
                 dealerSeatIndex = state.currentDealerSeatIndex,
-                entry = entry.copy(playerSeatIndices = emptyList()),
+                entry = entry.copy(playerSeatIndices = emptyList(), isTout = false),
                 isKreuzbockRound = false,
                 kreuzbockRoundNumber = null,
                 bockDoublingsUsed = 0,
@@ -132,6 +132,7 @@ object SchafkopfEngine {
                 entry = entry.copy(
                     playerSeatIndices = listOf(actor),
                     won = entry.isRamschDurchmarsch,
+                    isTout = false,
                     isSchneider = false,
                     isSchwarz = false,
                     laufende = 0,
@@ -152,11 +153,22 @@ object SchafkopfEngine {
         // Reguläres Spiel oder Kreuzbock-Spiel
         val effectiveGameType = if (isKreuzbock) GameType.RUFSPIEL else entry.gameType
         val config = rules.configFor(effectiveGameType)
+        val effectiveTout = !isKreuzbock && effectiveGameType.supportsTout && entry.isTout
+        val effectiveWon = if (effectiveGameType == GameType.SIE && !isKreuzbock) true else entry.won
 
-        val effectiveSchneider = entry.isSchneider || entry.isSchwarz
-        val effectiveSchwarz = entry.isSchwarz
-        val schneiderPart = if (effectiveSchneider && effectiveGameType.supportsSchneiderSchwarz) rules.schneiderBonus else 0
-        val schwarzPart = if (effectiveSchwarz && effectiveGameType.supportsSchneiderSchwarz) rules.schwarzBonus else 0
+        // Bei Tout entfallen Schneider & Schwarz (alle Stiche sind Pflicht)
+        val effectiveSchneider = if (effectiveTout || !effectiveGameType.supportsSchneiderSchwarz) {
+            false
+        } else {
+            entry.isSchneider || entry.isSchwarz
+        }
+        val effectiveSchwarz = if (effectiveTout || !effectiveGameType.supportsSchneiderSchwarz) {
+            false
+        } else {
+            entry.isSchwarz
+        }
+        val schneiderPart = if (effectiveSchneider) rules.schneiderBonus else 0
+        val schwarzPart = if (effectiveSchwarz) rules.schwarzBonus else 0
 
         val effectiveLaufende = if (effectiveGameType.supportsLaufende && entry.laufende >= config.minLaufende && config.maxLaufende > 0) {
             entry.laufende.coerceAtMost(config.maxLaufende)
@@ -166,7 +178,8 @@ object SchafkopfEngine {
         val laufendePart = effectiveLaufende * config.laufendePrice
 
         val baseValue = config.basePrice + schneiderPart + schwarzPart + laufendePart
-        val totalDoublings = bockDoublingsUsed + kreuzbockDoubling + effectiveLegen + effectiveSpritzen
+        val toutDoubling = if (effectiveTout) 1 else 0
+        val totalDoublings = bockDoublingsUsed + kreuzbockDoubling + toutDoubling + effectiveLegen + effectiveSpritzen
         val multiplier = 1 shl totalDoublings.coerceAtMost(20)
         val share = baseValue * multiplier
 
@@ -184,7 +197,7 @@ object SchafkopfEngine {
             }
             val soloSeat = actors[0]
             List(PLAYER_COUNT) { seat ->
-                if (entry.won) {
+                if (effectiveWon) {
                     if (seat == soloSeat) 3 * share else -share
                 } else {
                     if (seat == soloSeat) -3 * share else share
@@ -197,7 +210,7 @@ object SchafkopfEngine {
             val teamSet = actors.toSet()
             List(PLAYER_COUNT) { seat ->
                 val isActor = seat in teamSet
-                if (entry.won) {
+                if (effectiveWon) {
                     if (isActor) share else -share
                 } else {
                     if (isActor) -share else share
@@ -212,6 +225,8 @@ object SchafkopfEngine {
             entry = entry.copy(
                 gameType = effectiveGameType,
                 playerSeatIndices = actors,
+                won = effectiveWon,
+                isTout = effectiveTout,
                 isSchneider = effectiveSchneider,
                 isSchwarz = effectiveSchwarz,
                 laufende = effectiveLaufende,

@@ -466,7 +466,8 @@ fun TableScreen(
             onDismissRequest = { roundToDelete = null },
             title = { Text("Runde #${target.roundNumber} löschen?") },
             text = {
-                Text("Die Runde (${target.entry.gameType.displayName}) wird entfernt und alle nachfolgenden Runden, Punktestände sowie Geber- und Bock-Zähler werden automatisch neu berechnet.")
+                val label = target.entry.gameType.displayName + if (target.entry.isTout) " Tout" else ""
+                Text("Die Runde ($label) wird entfernt und alle nachfolgenden Runden, Punktestände sowie Geber- und Bock-Zähler werden automatisch neu berechnet.")
             },
             confirmButton = {
                 Button(onClick = {
@@ -1129,6 +1130,8 @@ private fun RoundHistoryCard(
             append("Kreuzbock #${round.kreuzbockRoundNumber ?: ""}")
         } else if (round.entry.gameType == GameType.RAMSCH && round.entry.isRamschDurchmarsch) {
             append("Ramsch (Durchmarsch)")
+        } else if (round.entry.isTout) {
+            append("${round.entry.gameType.displayName} Tout")
         } else {
             append(round.entry.gameType.displayName)
         }
@@ -1138,6 +1141,7 @@ private fun RoundHistoryCard(
         if (round.entry.gameType != GameType.KEIN_SPIEL && round.entry.gameType != GameType.RAMSCH) {
             add(if (round.entry.won) "Gewonnen" else "Verloren")
         }
+        if (round.entry.isTout) add("Tout")
         if (round.entry.isSchwarz) add("Schwarz")
         else if (round.entry.isSchneider) add("Schneider")
         if (round.entry.laufende > 0) add("${round.entry.laufende} Lauf.")

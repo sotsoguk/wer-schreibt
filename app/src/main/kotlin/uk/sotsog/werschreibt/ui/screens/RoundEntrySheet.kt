@@ -81,6 +81,7 @@ fun RoundEntrySheet(
     }
     var selectedSeats by remember { mutableStateOf<List<Int>>(if (isKreuzbock) SchafkopfEngine.KREUZBOCK_TEAM_A else emptyList()) }
     var won by remember { mutableStateOf(true) }
+    var isTout by remember { mutableStateOf(false) }
     var isSchneider by remember { mutableStateOf(false) }
     var isSchwarz by remember { mutableStateOf(false) }
     var laufende by remember { mutableIntStateOf(0) }
@@ -94,15 +95,22 @@ fun RoundEntrySheet(
     }
 
     val currentEntry = remember(
-        selectedGameType, selectedSeats, won, isSchneider, isSchwarz,
+        selectedGameType, selectedSeats, won, isTout, isSchneider, isSchwarz,
         laufende, legenCount, spritzenCount, isRamschDurchmarsch, ramschJungfrauCount, isKreuzbock
     ) {
+        val effectiveType = if (isKreuzbock) GameType.RUFSPIEL else selectedGameType
+        val effectiveTout = !isKreuzbock && effectiveType.supportsTout && isTout
         RoundEntry(
-            gameType = if (isKreuzbock) GameType.RUFSPIEL else selectedGameType,
+            gameType = effectiveType,
             playerSeatIndices = selectedSeats,
-            won = if (selectedGameType == GameType.RAMSCH && !isKreuzbock) isRamschDurchmarsch else won,
-            isSchneider = isSchneider || isSchwarz,
-            isSchwarz = isSchwarz,
+            won = when {
+                effectiveType == GameType.RAMSCH && !isKreuzbock -> isRamschDurchmarsch
+                effectiveType == GameType.SIE && !isKreuzbock -> true
+                else -> won
+            },
+            isTout = effectiveTout,
+            isSchneider = if (effectiveTout) false else (isSchneider || isSchwarz),
+            isSchwarz = if (effectiveTout) false else isSchwarz,
             laufende = laufende,
             legenCount = legenCount,
             spritzenCount = spritzenCount,
@@ -199,6 +207,8 @@ fun RoundEntrySheet(
                             onClick = {
                                 selectedGameType = type
                                 selectedSeats = emptyList()
+                                won = true
+                                isTout = false
                                 laufende = 0
                                 isSchneider = false
                                 isSchwarz = false
@@ -300,8 +310,15 @@ fun RoundEntrySheet(
                         }
                     }
 
-                    // Gewonnen / Verloren (nicht bei Ramsch)
-                    if (selectedGameType != GameType.RAMSCH) {
+                    // Gewonnen / Verloren (nicht bei Ramsch und Sie)
+                    if (selectedGameType == GameType.SIE) {
+                        Text(
+                            text = "Sie (4 Ober & 4 Unter): Der Alleinspieler gewinnt automatisch.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    } else if (selectedGameType != GameType.RAMSCH) {
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             SegmentedButton(
                                 selected = won,
@@ -324,6 +341,21 @@ fun RoundEntrySheet(
                             )
                         }
                     }
+
+                    // Tout-Option bei Einzelspielen (Farbsolo, Wenz, Geier)
+                    if (selectedGameType.supportsTout) {
+                        FilterChip(
+                            selected = isTout,
+                            onClick = {
+                                isTout = !isTout
+                                if (isTout) {
+                                    isSchneider = false
+                                    isSchwarz = false
+                                }
+                            },
+                            label = { Text("Tout (×2 · ohne Schneider/Schwarz)") }
+                        )
+                    }
                 }
 
                 // Ramsch Jungfrau
@@ -336,9 +368,9 @@ fun RoundEntrySheet(
                     )
                 }
 
-                // Schneider / Schwarz & Laufende
-                val showDetails = isKreuzbock || selectedGameType.supportsSchneiderSchwarz
-                if (showDetails) {
+                // Schneider / Schwarz (entfällt bei Tout)
+                val showSchneiderSchwarz = (isKreuzbock || selectedGameType.supportsSchneiderSchwarz) && !isTout
+                if (showSchneiderSchwarz) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = isSchneider || isSchwarz,
@@ -361,26 +393,28 @@ fun RoundEntrySheet(
                             label = { Text("Schwarz (+${formatAmount(rules.schneiderBonus + rules.schwarzBonus, rules.displayUnit)})") }
                         )
                     }
+                }
 
-                    if (effectiveConfig.maxLaufende > 0) {
-                        StepperRow(
-                            label = "Laufende (ab ${effectiveConfig.minLaufende} bis ${effectiveConfig.maxLaufende})",
-                            value = laufende,
-                            onDecrement = {
-                                laufende = when {
-                                    laufende <= effectiveConfig.minLaufende -> 0
-                                    else -> laufende - 1
-                                }
-                            },
-                            onIncrement = {
-                                laufende = when {
-                                    laufende == 0 -> effectiveConfig.minLaufende
-                                    laufende < effectiveConfig.maxLaufende -> laufende + 1
-                                    else -> effectiveConfig.maxLaufende
-                                }
+                // Laufende (auch bei Tout möglich)
+                val showLaufende = (isKreuzbock || selectedGameType.supportsLaufende) && effectiveConfig.maxLaufende > 0
+                if (showLaufende) {
+                    StepperRow(
+                        label = "Laufende (ab ${effectiveConfig.minLaufende} bis ${effectiveConfig.maxLaufende})",
+                        value = laufende,
+                        onDecrement = {
+                            laufende = when {
+                                laufende <= effectiveConfig.minLaufende -> 0
+                                else -> laufende - 1
                             }
-                        )
-                    }
+                        },
+                        onIncrement = {
+                            laufende = when {
+                                laufende == 0 -> effectiveConfig.minLaufende
+                                laufende < effectiveConfig.maxLaufende -> laufende + 1
+                                else -> effectiveConfig.maxLaufende
+                            }
+                        }
+                    )
                 }
 
                 // Legen & Spritzen

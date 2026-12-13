@@ -91,6 +91,7 @@ object SchafkopfStatsCalculator {
             val categoryLabel = when {
                 round.isKreuzbockRound -> "Kreuzbock"
                 round.entry.gameType == GameType.RAMSCH && round.entry.isRamschDurchmarsch -> "Ramsch (Durchm.)"
+                round.entry.isTout -> "${round.entry.gameType.displayName} Tout"
                 else -> round.entry.gameType.displayName
             }
             counts[categoryLabel] = (counts[categoryLabel] ?: 0) + 1
@@ -188,7 +189,11 @@ object SchafkopfStatsCalculator {
                         else ramschLosses++
                     }
                 } else if (isActor) {
-                    val label = round.entry.gameType.displayName
+                    val label = if (round.entry.isTout) {
+                        "${round.entry.gameType.displayName} Tout"
+                    } else {
+                        round.entry.gameType.displayName
+                    }
                     val prev = typeCounts[label] ?: (0 to 0)
                     typeCounts[label] = (prev.first + 1) to (prev.second + if (round.entry.won) 1 else 0)
 

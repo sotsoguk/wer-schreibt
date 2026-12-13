@@ -37,19 +37,21 @@ enum class GameType(
     val shortName: String,
     val isSoloLike: Boolean,
     val supportsLaufende: Boolean,
-    val supportsSchneiderSchwarz: Boolean
+    val supportsSchneiderSchwarz: Boolean,
+    val supportsTout: Boolean = false
 ) {
     RUFSPIEL("Rufspiel", "Ruf", isSoloLike = false, supportsLaufende = true, supportsSchneiderSchwarz = true),
-    FARBSOLO("Farbsolo", "Solo", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true),
-    WENZ("Wenz", "Wenz", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true),
-    GEIER("Geier", "Geier", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true),
+    FARBSOLO("Farbsolo", "Solo", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true, supportsTout = true),
+    WENZ("Wenz", "Wenz", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true, supportsTout = true),
+    GEIER("Geier", "Geier", isSoloLike = true, supportsLaufende = true, supportsSchneiderSchwarz = true, supportsTout = true),
+    SIE("Sie", "Sie", isSoloLike = true, supportsLaufende = false, supportsSchneiderSchwarz = false),
     HOCHZEIT("Hochzeit", "Hochz.", isSoloLike = false, supportsLaufende = true, supportsSchneiderSchwarz = true),
     RAMSCH("Ramsch", "Ramsch", isSoloLike = true, supportsLaufende = false, supportsSchneiderSchwarz = false),
     KEIN_SPIEL("Kein Spiel", "Weiter", isSoloLike = false, supportsLaufende = false, supportsSchneiderSchwarz = false);
 
     companion object {
         val configurableTypes: List<GameType> = listOf(
-            RUFSPIEL, FARBSOLO, WENZ, GEIER, HOCHZEIT, RAMSCH
+            RUFSPIEL, FARBSOLO, WENZ, GEIER, SIE, HOCHZEIT, RAMSCH
         )
     }
 }
@@ -98,6 +100,9 @@ data class RuleSet(
             GameType.GEIER to GameTypeConfig(
                 enabled = true, basePrice = 50, minLaufende = 2, maxLaufende = 4, laufendePrice = 10
             ),
+            GameType.SIE to GameTypeConfig(
+                enabled = true, basePrice = 200, minLaufende = 0, maxLaufende = 0, laufendePrice = 0
+            ),
             GameType.HOCHZEIT to GameTypeConfig(
                 enabled = true, basePrice = 10, minLaufende = 3, maxLaufende = 8, laufendePrice = 10
             ),
@@ -120,6 +125,7 @@ data class RoundEntry(
     val gameType: GameType,
     val playerSeatIndices: List<Int>,
     val won: Boolean = true,
+    val isTout: Boolean = false,
     val isSchneider: Boolean = false,
     val isSchwarz: Boolean = false,
     val laufende: Int = 0,

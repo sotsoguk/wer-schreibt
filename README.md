@@ -46,11 +46,11 @@
 
 Die signierten Android-APKs findest du immer unter **[Releases](https://github.com/sotsoguk/wer-schreibt/releases/latest)**:
 
-- **Handy & Tablet:** `WerSchreibt-v1.3.apk`
-- **Wear OS Smartwatch (optional):** `WerSchreibt-Wear-v1.3.apk`
+- **Handy & Tablet:** `WerSchreibt-v1.4.apk`
+- **Wear OS Smartwatch (optional):** `WerSchreibt-Wear-v1.4.apk`
 
 ### Installation auf Android
-1. Lade `WerSchreibt-v1.3.apk` aus dem neuesten Release herunter und tippe die Datei an.
+1. Lade `WerSchreibt-v1.4.apk` aus dem neuesten Release herunter und tippe die Datei an.
 2. Erlaube beim ersten Mal **„Aus dieser Quelle zulassen“**.
 3. **Hinweis zu Google Play Protect:** Da die App nicht im Play Store liegt und selbst signiert ist, zeigt Play Protect eventuell *„Unbekannte / schädliche App blockiert“*. Tippe dort einfach auf **„Weitere Details“ → „Trotzdem installieren“**. Die App ist vollständig Open Source und fordert **nicht einmal Internet-Zugriff** an.
 4. **Tipp für automatische Updates:** Mit der kostenlosen App [Obtainium](https://github.com/ImranR98/Obtainium) kannst du einfach `https://github.com/sotsoguk/wer-schreibt` hinzufügen und bekommst neue Versionen automatisch gemeldet.
@@ -63,7 +63,7 @@ Die signierten Android-APKs findest du immer unter **[Releases](https://github.c
 - **Fokus aufs aktive Spiel:** Immer ein aktives Spiel direkt im Blick — Spiele lassen sich mit Datum schließen, archivieren, wieder laden oder neu anlegen.
 - **4 Spieler & Geber-Rotation:** Dauerhafte Spielerverwaltung, freie Sitzreihenfolge zu Beginn und deutliche Anzeige, wer gerade gibt (inkl. Korrekturmöglichkeit).
 - **Währung / Einheit:** Wahlweise **Euro / Cent**, **DM / Pfennig** (für die altmodische Wirtshaus-Runde 😉) oder **Punkte**.
-- **Konfigurierbare Spielarten:** **Rufspiel, Farbsolo, Wenz, Geier, Hochzeit, Ramsch** — einzeln ein-/ausschaltbar mit eigenem Grundpreis sowie **Laufende Trümpfe** (Minimum, Maximum & Wert pro Laufendem).
+- **Konfigurierbare Spielarten:** **Rufspiel, Farbsolo, Wenz, Geier, Sie, Hochzeit, Ramsch** — einzeln ein-/ausschaltbar mit eigenem Grundpreis sowie **Tout**-Option (×2, ohne Schneider/Schwarz) für Solo-Spiele und **Laufende Trümpfe** (Minimum, Maximum & Wert pro Laufendem).
 - **Schneider & Schwarz:** Konfigurierbare Aufschläge.
 - **Legen & Spritzen:** Ein-/ausschaltbar, verdoppeln jeweils den Spielwert.
 - **Kein Spiel (4× Weiter):** Wahlweise **Weitergeben & Verdoppeln** (Bock-Warteschlange mit **max. ×4 pro Runde**, alle weiteren Verdopplungen werden in den nächsten Spielen heruntergespielt) oder **Ramsch**.
