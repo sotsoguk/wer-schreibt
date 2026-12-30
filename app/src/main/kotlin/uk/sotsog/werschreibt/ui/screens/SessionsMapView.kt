@@ -96,25 +96,24 @@ private object FastMapTileLoader {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 120
     }
 
-    fun getFromMemory(style: String, z: Int, x: Int, y: Int): ImageBitmap? = synchronized(memoryCache) {
-        memoryCache["$style/$z/$x/$y"]
+    fun getFromMemory(z: Int, x: Int, y: Int): ImageBitmap? = synchronized(memoryCache) {
+        memoryCache["$z/$x/$y"]
     }
 
-    suspend fun loadTile(context: Context, style: String, z: Int, x: Int, y: Int): ImageBitmap? {
-        val key = "$style/$z/$x/$y"
-        getFromMemory(style, z, x, y)?.let { return it }
+    suspend fun loadTile(context: Context, z: Int, x: Int, y: Int): ImageBitmap? {
+        val key = "$z/$x/$y"
+        getFromMemory(z, x, y)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val cacheDir = File(context.cacheDir, "map_tiles/$style/$z/$x")
+            // Neuer Cache-Ordner v2, damit alte CARTO-Kacheln ignoriert werden
+            val cacheDir = File(context.cacheDir, "osm_tiles_v2/$z/$x")
             val tileFile = File(cacheDir, "$y.png")
 
             val bytes: ByteArray? = if (tileFile.exists() && tileFile.length() > 0) {
                 runCatching { tileFile.readBytes() }.getOrNull()
             } else {
-                // Minimalistische, sehr kleine & CDN-gecachte CARTO-Positron-Kacheln (sofortiges Laden)
-                val subdomain = listOf("a", "b", "c", "d")[((x + y) and 3)]
-                val primaryUrl = "https://$subdomain.basemaps.cartocdn.com/$style/$z/$x/$y.png"
-                val fallbackUrl = "https://tile.openstreetmap.org/$z/$x/$y.png"
+                val primaryUrl = "https://tile.openstreetmap.org/$z/$x/$y.png"
+                val fallbackUrl = "https://tile.openstreetmap.de/$z/$x/$y.png"
 
                 fetchTileBytes(primaryUrl) ?: fetchTileBytes(fallbackUrl)
             }?.also { data ->
@@ -139,9 +138,9 @@ private object FastMapTileLoader {
     private fun fetchTileBytes(urlStr: String): ByteArray? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 5_000
-            readTimeout = 5_000
-            setRequestProperty("User-Agent", "WerSchreibtApp/1.5 (Android Schafkopf Scorekeeper)")
+            connectTimeout = 6_000
+            readTimeout = 6_000
+            setRequestProperty("User-Agent", "WerSchreibtApp/1.5.2 (Android Schafkopf Scorekeeper)")
         }
         try {
             if (conn.responseCode in 200..299) conn.inputStream.readBytes() else null
@@ -190,7 +189,6 @@ fun SessionsMapView(
     val context = LocalContext.current
     val density = LocalDensity.current
     val isDark = LocalAppDarkTheme.current
-    val mapStyle = if (isDark) "dark_all" else "light_all"
     // 256 dp pro Kachel -> auf High-DPI-Displays (wie S26 Ultra) nur 6-9 statt ~45 Kacheln nötig!
     val tilePx = remember(density) { with(density) { 256.dp.roundToPx() }.coerceAtLeast(256) }
 
@@ -272,7 +270,7 @@ fun SessionsMapView(
         return
     }
 
-    val tileBitmaps = remember(mapStyle) { mutableStateMapOf<String, ImageBitmap>() }
+    val tileBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
     val centerWorldX = lonToWorldX(centerLon, zoom, tilePx)
     val centerWorldY = latToWorldY(centerLat, zoom, tilePx)
     val maxTileIndex = (1 shl zoom) - 1
@@ -303,17 +301,17 @@ fun SessionsMapView(
     }
 
     // Alle sichtbaren Kacheln PARALLEL laden (instantan!)
-    LaunchedEffect(visibleTiles, mapStyle) {
+    LaunchedEffect(visibleTiles) {
         for ((tileCoord, _) in visibleTiles) {
             val (tz, tx, ty) = tileCoord
-            val key = "$mapStyle/$tz/$tx/$ty"
+            val key = "$tz/$tx/$ty"
             if (key !in tileBitmaps) {
-                val cached = FastMapTileLoader.getFromMemory(mapStyle, tz, tx, ty)
+                val cached = FastMapTileLoader.getFromMemory(tz, tx, ty)
                 if (cached != null) {
                     tileBitmaps[key] = cached
                 } else {
                     launch {
-                        val loaded = FastMapTileLoader.loadTile(context, mapStyle, tz, tx, ty)
+                        val loaded = FastMapTileLoader.loadTile(context, tz, tx, ty)
                         if (loaded != null) {
                             tileBitmaps[key] = loaded
                         }
@@ -358,7 +356,7 @@ fun SessionsMapView(
             val halfH = size.height / 2.0
             for ((tileCoord, rawTx) in visibleTiles) {
                 val (tz, tx, ty) = tileCoord
-                val key = "$mapStyle/$tz/$tx/$ty"
+                val key = "$tz/$tx/$ty"
                 val bmp = tileBitmaps[key] ?: continue
                 val screenX = (rawTx * tilePx - centerWorldX + halfW).roundToInt()
                 val screenY = (ty * tilePx - centerWorldY + halfH).roundToInt()
@@ -457,7 +455,7 @@ fun SessionsMapView(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
         ) {
             Text(
-                text = "© OpenStreetMap · © CARTO",
+                text = "© OpenStreetMap-Mitwirkende",
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
