@@ -77,4 +77,52 @@ class SchafkopfStatsAndCsvTest {
         assertEquals("+0,50 DM", formatAmount(50, DisplayUnit.DM_PFENNIG, showPlusSign = true))
         assertEquals("-1,20 DM", formatAmount(-120, DisplayUnit.DM_PFENNIG))
     }
+
+    @Test
+    fun shared_session_export_and_import_merges_players_and_preserves_location() {
+        val tempFile = java.io.File.createTempFile("schafkopf_import_test", ".json")
+        tempFile.deleteOnExit()
+        tempFile.delete()
+
+        val repo = uk.sotsog.werschreibt.data.SchafkopfRepository(tempFile)
+        kotlinx.coroutines.runBlocking {
+            // Lokale Spieler anlegen (Anna existiert bereits lokal unter anderer ID)
+            val localAnna = repo.addPlayer("anna")
+            val localMax = repo.addPlayer("Max")
+
+            // Fremde Session mit Ort und 4 Spielern (Anna + 3 neue)
+            val remotePlayers = listOf(
+                Player("remote-0", "Anna"),
+                Player("remote-1", "Beppo"),
+                Player("remote-2", "Clara"),
+                Player("remote-3", "Dieter")
+            )
+            val remoteSession = GameSession(
+                id = "remote-session-1",
+                title = "Wirtshaus-Runde",
+                createdAtEpochMillis = 1_700_100_000_000L,
+                closedAtEpochMillis = 1_700_110_000_000L,
+                playerIds = remotePlayers.map { it.id },
+                location = GameLocation("Augustiner-Keller, München", 48.1433, 11.5515)
+            )
+            val pkg = SharedSessionPackage(
+                formatVersion = 1,
+                exportedAtEpochMillis = 1_700_110_500_000L,
+                session = remoteSession,
+                players = remotePlayers
+            )
+            val rawJson = kotlinx.serialization.json.Json.encodeToString(SharedSessionPackage.serializer(), pkg)
+            val parsed = repo.parseSessionPackageJson(rawJson).getOrThrow()
+
+            val imported = repo.importSharedSession(parsed)
+            val db = repo.state.value
+
+            assertEquals(1, db.sessions.size)
+            assertEquals("Augustiner-Keller, München", imported.location?.name)
+            // Anna wurde auf bestehenden lokalen Spieler gemappt, Max blieb erhalten, 3 neue wurden angelegt -> 5 Spieler gesamt
+            assertEquals(localAnna.id, imported.playerIds[0])
+            assertEquals(5, db.players.size)
+            assertTrue(db.players.any { it.id == localMax.id })
+        }
+    }
 }

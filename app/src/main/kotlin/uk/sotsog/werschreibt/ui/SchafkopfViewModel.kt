@@ -11,12 +11,14 @@ import kotlinx.coroutines.launch
 import uk.sotsog.werschreibt.data.SchafkopfRepository
 import uk.sotsog.werschreibt.domain.AccentTheme
 import uk.sotsog.werschreibt.domain.AppDatabaseState
+import uk.sotsog.werschreibt.domain.GameLocation
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.RuleSet
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
 import uk.sotsog.werschreibt.domain.SessionDerivedState
+import uk.sotsog.werschreibt.domain.SharedSessionPackage
 import uk.sotsog.werschreibt.domain.TableLayoutMode
 import uk.sotsog.werschreibt.domain.ThemeMode
 
@@ -78,10 +80,11 @@ class SchafkopfViewModel(application: Application) : AndroidViewModel(applicatio
         title: String,
         orderedPlayerIds: List<String>,
         initialDealerSeatIndex: Int,
-        ruleSet: RuleSet
+        ruleSet: RuleSet,
+        location: GameLocation? = null
     ) {
         viewModelScope.launch {
-            repository.createSession(title, orderedPlayerIds, initialDealerSeatIndex, ruleSet)
+            repository.createSession(title, orderedPlayerIds, initialDealerSeatIndex, ruleSet, location)
         }
     }
 
@@ -146,5 +149,18 @@ class SchafkopfViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun restoreBackup(backup: AppDatabaseState) {
         viewModelScope.launch { repository.restoreBackup(backup) }
+    }
+
+    fun exportSessionPackageJson(session: GameSession): String =
+        repository.exportSessionPackageJson(session)
+
+    fun parseSessionPackageJson(rawJson: String): Result<SharedSessionPackage> =
+        repository.parseSessionPackageJson(rawJson)
+
+    fun importSharedSession(pkg: SharedSessionPackage, onImported: ((GameSession) -> Unit)? = null) {
+        viewModelScope.launch {
+            val imported = repository.importSharedSession(pkg)
+            onImported?.invoke(imported)
+        }
     }
 }

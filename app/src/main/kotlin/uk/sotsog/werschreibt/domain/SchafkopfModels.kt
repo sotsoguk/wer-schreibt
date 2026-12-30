@@ -151,6 +151,13 @@ data class RecordedRound(
 )
 
 @Serializable
+data class GameLocation(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+@Serializable
 data class GameSession(
     val id: String,
     val title: String,
@@ -159,10 +166,19 @@ data class GameSession(
     val playerIds: List<String>,
     val initialDealerSeatIndex: Int = 0,
     val ruleSet: RuleSet = RuleSet(),
-    val rounds: List<RecordedRound> = emptyList()
+    val rounds: List<RecordedRound> = emptyList(),
+    val location: GameLocation? = null
 ) {
     val isClosed: Boolean get() = closedAtEpochMillis != null
 }
+
+@Serializable
+data class SharedSessionPackage(
+    val formatVersion: Int = 1,
+    val exportedAtEpochMillis: Long = 0L,
+    val session: GameSession,
+    val players: List<Player>
+)
 
 data class SessionDerivedState(
     val scores: List<Int>,

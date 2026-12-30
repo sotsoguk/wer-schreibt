@@ -12,11 +12,13 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import uk.sotsog.werschreibt.domain.AccentTheme
 import uk.sotsog.werschreibt.domain.AppDatabaseState
+import uk.sotsog.werschreibt.domain.GameLocation
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.RoundEntry
 import uk.sotsog.werschreibt.domain.RuleSet
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
+import uk.sotsog.werschreibt.domain.SharedSessionPackage
 import uk.sotsog.werschreibt.domain.TableLayoutMode
 import uk.sotsog.werschreibt.domain.ThemeMode
 import java.io.File
@@ -104,7 +106,8 @@ class SchafkopfRepository(private val storageFile: File) {
         title: String,
         orderedPlayerIds: List<String>,
         initialDealerSeatIndex: Int,
-        ruleSet: RuleSet
+        ruleSet: RuleSet,
+        location: GameLocation? = null
     ): GameSession {
         require(orderedPlayerIds.size == SchafkopfEngine.PLAYER_COUNT) {
             "Ein Schafkopf-Spiel benötigt genau 4 Spieler."
@@ -117,7 +120,8 @@ class SchafkopfRepository(private val storageFile: File) {
             playerIds = orderedPlayerIds,
             initialDealerSeatIndex = initialDealerSeatIndex.coerceIn(0, 3),
             ruleSet = ruleSet,
-            rounds = emptyList()
+            rounds = emptyList(),
+            location = location
         )
         updateState { db ->
             db.copy(
@@ -264,5 +268,75 @@ class SchafkopfRepository(private val storageFile: File) {
 
     suspend fun restoreBackup(backup: AppDatabaseState) {
         updateState { backup }
+    }
+
+    fun exportSessionPackageJson(session: GameSession): String {
+        val playerMap = _state.value.players.associateBy { it.id }
+        val participatingPlayers = session.playerIds.mapIndexed { idx, id ->
+            playerMap[id] ?: Player(id = id, name = "Spieler ${idx + 1}")
+        }
+        val pkg = SharedSessionPackage(
+            formatVersion = 1,
+            exportedAtEpochMillis = System.currentTimeMillis(),
+            session = session,
+            players = participatingPlayers
+        )
+        return json.encodeToString(pkg)
+    }
+
+    fun parseSessionPackageJson(rawJson: String): Result<SharedSessionPackage> = runCatching {
+        val pkg = json.decodeFromString<SharedSessionPackage>(rawJson)
+        require(pkg.session.playerIds.size == SchafkopfEngine.PLAYER_COUNT) {
+            "Ungültige Spiel-Datei: Es müssen genau 4 Spieler enthalten sein."
+        }
+        pkg
+    }
+
+    /**
+     * Importiert ein einzelnes geteiltes Spiel von Freunden.
+     * Bestehende Spieler werden anhand ID oder Name (Groß-/Kleinschreibung ignoriert) zugeordnet;
+     * unbekannte Spieler werden automatisch angelegt. Bestehende Spiele bleiben erhalten.
+     */
+    suspend fun importSharedSession(pkg: SharedSessionPackage): GameSession {
+        var importedSession: GameSession = pkg.session
+        updateState { db ->
+            val updatedPlayers = db.players.toMutableList()
+            val pkgPlayerById = pkg.players.associateBy { it.id }
+
+            val mappedPlayerIds = pkg.session.playerIds.mapIndexed { idx, srcId ->
+                val srcPlayer = pkgPlayerById[srcId] ?: Player(id = srcId, name = "Spieler ${idx + 1}")
+                val existing = updatedPlayers.firstOrNull { it.id == srcPlayer.id }
+                    ?: updatedPlayers.firstOrNull { it.name.equals(srcPlayer.name.trim(), ignoreCase = true) }
+
+                if (existing != null) {
+                    existing.id
+                } else {
+                    val created = Player(
+                        id = UUID.randomUUID().toString(),
+                        name = srcPlayer.name.trim().ifEmpty { "Spieler ${idx + 1}" }
+                    )
+                    updatedPlayers.add(created)
+                    created.id
+                }
+            }
+
+            val idAlreadyExists = db.sessions.any { it.id == pkg.session.id }
+            val finalId = if (idAlreadyExists) UUID.randomUUID().toString() else pkg.session.id
+            val finalSession = pkg.session.copy(
+                id = finalId,
+                playerIds = mappedPlayerIds,
+                closedAtEpochMillis = pkg.session.closedAtEpochMillis ?: System.currentTimeMillis()
+            )
+            importedSession = finalSession
+
+            val mergedSessions = (listOf(finalSession) + db.sessions)
+                .sortedByDescending { it.createdAtEpochMillis }
+
+            db.copy(
+                players = updatedPlayers,
+                sessions = mergedSessions
+            )
+        }
+        return importedSession
     }
 }

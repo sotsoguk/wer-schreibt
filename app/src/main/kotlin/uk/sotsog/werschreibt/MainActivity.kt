@@ -46,7 +46,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import uk.sotsog.werschreibt.domain.AppDatabaseState
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.SchafkopfCsvExporter
+import uk.sotsog.werschreibt.domain.SharedSessionPackage
 import uk.sotsog.werschreibt.ui.CsvExportHelper
+import uk.sotsog.werschreibt.ui.SchafkopfPdfExporter
 import uk.sotsog.werschreibt.ui.SchafkopfViewModel
 import uk.sotsog.werschreibt.ui.screens.NewSessionDialog
 import uk.sotsog.werschreibt.ui.screens.PlayersScreen
@@ -85,6 +87,7 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
     var showNewSessionDialog by rememberSaveable { mutableStateOf(false) }
     var statsSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRestoreBackup by remember { mutableStateOf<AppDatabaseState?>(null) }
+    var pendingImportSession by remember { mutableStateOf<SharedSessionPackage?>(null) }
 
     // Bildschirm aktiv lassen (besonders praktisch für Tablets am Spieltisch)
     val keepScreenOn = uiState.db.keepScreenOn
@@ -118,6 +121,63 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
             CsvExportHelper.writeCsvToUri(context, uri, session, names)
         }
         pendingSaveSession = null
+    }
+
+    // PDF-Zettel Speichern Launcher
+    var pendingSavePdfSession by remember { mutableStateOf<GameSession?>(null) }
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val session = pendingSavePdfSession
+        if (uri != null && session != null) {
+            val names = session.playerIds.mapIndexed { idx, id ->
+                uiState.activePlayerMap[id]?.name ?: "Spieler ${idx + 1}"
+            }
+            SchafkopfPdfExporter.writePdfToUri(context, uri, session, names)
+        }
+        pendingSavePdfSession = null
+    }
+
+    // Einzelspiel-Export (für Freunde) Speichern Launcher
+    var pendingExportPackageSession by remember { mutableStateOf<GameSession?>(null) }
+    val saveSessionPackageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val session = pendingExportPackageSession
+        if (uri != null && session != null) {
+            CsvExportHelper.writeTextToUri(
+                context = context,
+                uri = uri,
+                content = viewModel.exportSessionPackageJson(session),
+                successMessage = "Spiel für Freunde gespeichert"
+            )
+        }
+        pendingExportPackageSession = null
+    }
+
+    // Einzelspiel-Import (von Freunden) Launcher
+    val importSessionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            CsvExportHelper.readTextFromUri(context, uri)
+                .mapCatching { raw -> viewModel.parseSessionPackageJson(raw).getOrThrow() }
+                .onSuccess { pkg ->
+                    pendingImportSession = pkg
+                }
+                .onFailure {
+                    Toast.makeText(
+                        context,
+                        "Ungültige Spiel-Datei: ${it.localizedMessage}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+        }
+    }
+
+    fun suggestedSessionFileName(session: GameSession): String {
+        val base = SchafkopfCsvExporter.suggestedFileName(session).removeSuffix(".csv")
+        return "${base}.werschreibt.json"
     }
 
     // Backup-Speichern Launcher
@@ -191,7 +251,18 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                             },
                             onDeleteSession = { viewModel.deleteSession(it) },
                             onRequestNewSession = { showNewSessionDialog = true },
-                            onOpenSessionStats = { statsSessionId = it.id }
+                            onOpenSessionStats = { statsSessionId = it.id },
+                            onShareSession = { session ->
+                                CsvExportHelper.shareSessionPackage(
+                                    context = context,
+                                    sessionJson = viewModel.exportSessionPackageJson(session),
+                                    sessionTitle = session.title,
+                                    fileName = suggestedSessionFileName(session)
+                                )
+                            },
+                            onImportSession = {
+                                importSessionLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
                         )
                         AppTab.PLAYERS -> PlayersScreen(
                             uiState = uiState,
@@ -277,6 +348,30 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                         pendingSaveSession = statsSession
                         saveCsvLauncher.launch(SchafkopfCsvExporter.suggestedFileName(statsSession))
                     },
+                    onSharePdf = {
+                        runCatching {
+                            val pdfFile = SchafkopfPdfExporter.exportToCacheFile(context, statsSession, playerNames)
+                            CsvExportHelper.sharePdfFile(context, pdfFile, statsSession.title)
+                        }.onFailure {
+                            Toast.makeText(context, "PDF-Export fehlgeschlagen: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onSavePdf = {
+                        pendingSavePdfSession = statsSession
+                        savePdfLauncher.launch(SchafkopfPdfExporter.suggestedPdfFileName(statsSession))
+                    },
+                    onShareSessionPackage = {
+                        CsvExportHelper.shareSessionPackage(
+                            context = context,
+                            sessionJson = viewModel.exportSessionPackageJson(statsSession),
+                            sessionTitle = statsSession.title,
+                            fileName = suggestedSessionFileName(statsSession)
+                        )
+                    },
+                    onSaveSessionPackage = {
+                        pendingExportPackageSession = statsSession
+                        saveSessionPackageLauncher.launch(suggestedSessionFileName(statsSession))
+                    },
                     onDismiss = { statsSessionId = null }
                 )
             }
@@ -309,14 +404,48 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                 )
             }
 
+            if (pendingImportSession != null) {
+                val pkg = pendingImportSession!!
+                val namesText = pkg.players.joinToString(", ") { it.name }
+                val locLine = pkg.session.location?.let { "\nOrt: ${it.name}" } ?: ""
+                val duplicateHint = if (uiState.db.sessions.any { it.id == pkg.session.id }) {
+                    "\n\nHinweis: Dieses Spiel existiert bereits lokal und wird als Kopie hinzugefügt."
+                } else ""
+                AlertDialog(
+                    onDismissRequest = { pendingImportSession = null },
+                    title = { Text("Spiel importieren?") },
+                    text = {
+                        Text(
+                            "„${pkg.session.title}“ (${pkg.session.rounds.size} Runden)$locLine\n" +
+                                "Spieler: $namesText\n\n" +
+                                "Bestehende lokale Spiele bleiben erhalten. Spieler mit gleichem Namen werden automatisch zugeordnet.$duplicateHint"
+                        )
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            viewModel.importSharedSession(pkg)
+                            pendingImportSession = null
+                            Toast.makeText(context, "Spiel importiert", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Text("Importieren")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingImportSession = null }) {
+                            Text("Abbrechen")
+                        }
+                    }
+                )
+            }
+
             if (showNewSessionDialog) {
                 NewSessionDialog(
                     availablePlayers = uiState.selectablePlayers,
                     defaultRuleSet = uiState.db.defaultRuleSet,
                     onQuickAddPlayer = { name, onCreated -> viewModel.addPlayer(name, onCreated) },
                     onDismiss = { showNewSessionDialog = false },
-                    onCreateSession = { title, orderedIds, initialDealer, ruleSet ->
-                        viewModel.createSession(title, orderedIds, initialDealer, ruleSet)
+                    onCreateSession = { title, orderedIds, initialDealer, ruleSet, location ->
+                        viewModel.createSession(title, orderedIds, initialDealer, ruleSet, location)
                         showNewSessionDialog = false
                         currentTab = AppTab.TABLE
                     }

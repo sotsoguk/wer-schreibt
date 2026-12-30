@@ -1,7 +1,9 @@
 package uk.sotsog.werschreibt.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,24 +22,33 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,16 +58,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import uk.sotsog.werschreibt.data.GeoSearchService
+import uk.sotsog.werschreibt.domain.GameLocation
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.RuleSet
@@ -74,26 +92,58 @@ fun SessionsScreen(
     onLoadSession: (sessionId: String, reopen: Boolean) -> Unit,
     onDeleteSession: (String) -> Unit,
     onRequestNewSession: () -> Unit,
-    onOpenSessionStats: (GameSession) -> Unit
+    onOpenSessionStats: (GameSession) -> Unit,
+    onShareSession: (GameSession) -> Unit,
+    onImportSession: () -> Unit
 ) {
     val sessions = uiState.db.sessions
     val activeId = uiState.activeSession?.id
     val playerMap = uiState.activePlayerMap
     var sessionToDelete by remember { mutableStateOf<GameSession?>(null) }
+    var showMapView by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Spiele & Archiv") })
+            TopAppBar(
+                title = { Text(if (showMapView) "Spiele-Karte" else "Spiele & Archiv") },
+                actions = {
+                    IconButton(onClick = onImportSession) {
+                        Icon(
+                            Icons.Default.FileDownload,
+                            contentDescription = "Spiel von Freunden importieren"
+                        )
+                    }
+                    IconButton(onClick = { showMapView = !showMapView }) {
+                        Icon(
+                            imageVector = if (showMapView) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.Map,
+                            contentDescription = if (showMapView) "Listenansicht" else "Alle Spiele auf der Karte",
+                            tint = if (showMapView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onRequestNewSession,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Neues Spiel") }
-            )
+            if (!showMapView) {
+                ExtendedFloatingActionButton(
+                    onClick = onRequestNewSession,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Neues Spiel") }
+                )
+            }
         }
     ) { innerPadding ->
-        if (sessions.isEmpty()) {
+        if (showMapView) {
+            SessionsMapView(
+                sessions = sessions,
+                playerMap = playerMap,
+                onOpenSession = { session -> onLoadSession(session.id, false) },
+                onOpenStats = onOpenSessionStats,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+        } else if (sessions.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -105,7 +155,7 @@ fun SessionsScreen(
                 Text("Noch keine Spiele vorhanden.", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Erstelle dein erstes Schafkopf-Spiel über den Button unten rechts.",
+                    "Erstelle dein erstes Schafkopf-Spiel über den Button unten rechts oder importiere ein Spiel von Freunden.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -126,6 +176,7 @@ fun SessionsScreen(
                         onOpen = { onLoadSession(session.id, false) },
                         onReopen = { onLoadSession(session.id, true) },
                         onStats = { onOpenSessionStats(session) },
+                        onShare = { onShareSession(session) },
                         onDelete = { sessionToDelete = session }
                     )
                 }
@@ -164,6 +215,7 @@ private fun SessionCard(
     onOpen: () -> Unit,
     onReopen: () -> Unit,
     onStats: () -> Unit,
+    onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
     val derived = remember(session) { SchafkopfEngine.deriveState(session) }
@@ -216,12 +268,41 @@ private fun SessionCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (session.location != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = session.location.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
                 Row {
+                    if (session.isClosed) {
+                        IconButton(onClick = onShare) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = "Spiel an Freunde teilen",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     IconButton(onClick = onStats) {
                         Icon(
                             Icons.Default.BarChart,
-                            contentDescription = "Statistik & CSV-Export",
+                            contentDescription = "Statistik & Exporte",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -294,7 +375,7 @@ fun NewSessionDialog(
     defaultRuleSet: RuleSet,
     onQuickAddPlayer: (String, (Player) -> Unit) -> Unit,
     onDismiss: () -> Unit,
-    onCreateSession: (title: String, orderedPlayerIds: List<String>, initialDealerSeat: Int, ruleSet: RuleSet) -> Unit
+    onCreateSession: (title: String, orderedPlayerIds: List<String>, initialDealerSeat: Int, ruleSet: RuleSet, location: GameLocation?) -> Unit
 ) {
     val defaultTitle = remember {
         "Schafkopf ${SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY).format(Date())}"
@@ -303,6 +384,52 @@ fun NewSessionDialog(
     var selectedPlayerIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var initialDealer by remember { mutableIntStateOf(0) }
     var quickName by remember { mutableStateOf("") }
+
+    // Geosuche-State für optionalen Spielort
+    var locationQuery by remember { mutableStateOf("") }
+    var selectedLocation by remember { mutableStateOf<GameLocation?>(null) }
+    var searchResults by remember { mutableStateOf<List<GameLocation>>(emptyList()) }
+    var isSearchingLocation by remember { mutableStateOf(false) }
+    var locationSearchError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    fun triggerGeoSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            searchResults = emptyList()
+            locationSearchError = null
+            return
+        }
+        coroutineScope.launch {
+            isSearchingLocation = true
+            locationSearchError = null
+            GeoSearchService.search(trimmed)
+                .onSuccess { results ->
+                    searchResults = results
+                    if (results.isEmpty()) {
+                        locationSearchError = "Kein Ort gefunden."
+                    }
+                }
+                .onFailure {
+                    searchResults = emptyList()
+                    locationSearchError = "Ortsuche fehlgeschlagen (keine Internetverbindung?)."
+                }
+            isSearchingLocation = false
+        }
+    }
+
+    LaunchedEffect(locationQuery) {
+        val trimmed = locationQuery.trim()
+        if (selectedLocation != null || trimmed.length < 3) {
+            if (trimmed.length < 2) {
+                searchResults = emptyList()
+                locationSearchError = null
+            }
+            return@LaunchedEffect
+        }
+        delay(550)
+        triggerGeoSearch(trimmed)
+    }
 
     val playerMap = availablePlayers.associateBy { it.id }
 
@@ -323,6 +450,111 @@ fun NewSessionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // Optionaler Ort mit Geosuche
+                Text(
+                    text = "Ort (optional)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (selectedLocation != null) {
+                    InputChip(
+                        selected = true,
+                        onClick = {
+                            selectedLocation = null
+                            locationQuery = ""
+                            searchResults = emptyList()
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            Icon(Icons.Default.Close, contentDescription = "Ort entfernen", modifier = Modifier.size(18.dp))
+                        },
+                        label = {
+                            Text(
+                                text = selectedLocation!!.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = locationQuery,
+                            onValueChange = { locationQuery = it },
+                            label = { Text("Wirtshaus, Stadt oder Adresse") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isSearchingLocation) {
+                            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { triggerGeoSearch(locationQuery) },
+                                enabled = locationQuery.trim().length >= 2
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = "Ort suchen")
+                            }
+                        }
+                    }
+
+                    if (locationSearchError != null) {
+                        Text(
+                            text = locationSearchError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    if (searchResults.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                searchResults.forEachIndexed { idx, loc ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedLocation = loc
+                                                locationQuery = loc.name
+                                                searchResults = emptyList()
+                                                locationSearchError = null
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.LocationOn,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = loc.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (idx < searchResults.lastIndex) {
+                                        HorizontalDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Text(
                     text = "4 Spieler auswählen (${selectedPlayerIds.size}/4)",
@@ -470,7 +702,8 @@ fun NewSessionDialog(
                         title,
                         selectedPlayerIds,
                         initialDealer.coerceIn(0, 3),
-                        defaultRuleSet
+                        defaultRuleSet,
+                        selectedLocation
                     )
                 },
                 enabled = selectedPlayerIds.size == 4

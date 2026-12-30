@@ -46,13 +46,13 @@
 
 Die signierten Android-APKs findest du immer unter **[Releases](https://github.com/sotsoguk/wer-schreibt/releases/latest)**:
 
-- **Handy & Tablet:** `WerSchreibt-v1.4.apk`
-- **Wear OS Smartwatch (optional):** `WerSchreibt-Wear-v1.4.apk`
+- **Handy & Tablet:** `WerSchreibt-v1.5.apk`
+- **Wear OS Smartwatch (optional):** `WerSchreibt-Wear-v1.5.apk`
 
 ### Installation auf Android
-1. Lade `WerSchreibt-v1.4.apk` aus dem neuesten Release herunter und tippe die Datei an.
+1. Lade `WerSchreibt-v1.5.apk` aus dem neuesten Release herunter und tippe die Datei an.
 2. Erlaube beim ersten Mal **„Aus dieser Quelle zulassen“**.
-3. **Hinweis zu Google Play Protect:** Da die App nicht im Play Store liegt und selbst signiert ist, zeigt Play Protect eventuell *„Unbekannte / schädliche App blockiert“*. Tippe dort einfach auf **„Weitere Details“ → „Trotzdem installieren“**. Die App ist vollständig Open Source und fordert **nicht einmal Internet-Zugriff** an.
+3. **Hinweis zu Google Play Protect:** Da die App nicht im Play Store liegt und selbst signiert ist, zeigt Play Protect eventuell *„Unbekannte / schädliche App blockiert“*. Tippe dort einfach auf **„Weitere Details“ → „Trotzdem installieren“**. Die App ist vollständig Open Source; Internet wird nur optional für die OpenStreetMap-Ortsuche und Kartenansicht genutzt.
 4. **Tipp für automatische Updates:** Mit der kostenlosen App [Obtainium](https://github.com/ImranR98/Obtainium) kannst du einfach `https://github.com/sotsoguk/wer-schreibt` hinzufügen und bekommst neue Versionen automatisch gemeldet.
 
 ---
@@ -76,9 +76,12 @@ Die signierten Android-APKs findest du immer unter **[Releases](https://github.c
 - **Umschaltbar zwischen Karten-Grid und echtem Tischplan** (Sitzreihenfolge im Uhrzeigersinn inkl. Kreuzbock-Verbindungslinien).
 - **Live-Chart** direkt neben dem Spieltisch, **Großschrift-Modus** und **„Bildschirm aktiv lassen“** (`FLAG_KEEP_SCREEN_ON`).
 
-### 📊 Statistiken, CSV-Export & Datensicherung
+### 📊 Statistiken, PDF-Zettel, Export & Karten-Ansicht
 - **Spiel-Statistiken:** Punkteverlauf als Liniendiagramm, teuerstes Spiel, Spielarten-Verteilung, Bock- & Kreuzbock-Zähler.
 - **Spieler-Statistiken:** Gewinnquote als Ring-Diagramm, Gesamtbilanz über alle Spiele, Solo-Quote, Ramsch-Bilanz und Spielarten-Auswertung.
+- **Handgeschriebener PDF-Zettel:** DIN-A4-PDF auf Karopapier in Kugelschreiber-Optik mit kumulierten Ständen, doppeltem Schlussstrich und handgezeichneter **Kreuzbock-Klammer (`{ KB`)** links neben den 4 Kreuzbock-Spielen.
+- **Spiele mit Freunden teilen & importieren:** Einzelne abgeschlossene Spiele als `.werschreibt.json` exportieren und auf anderen Geräten importieren (Spieler mit gleichem Namen werden automatisch zugeordnet).
+- **Spielorte & Spiele-Karte:** Optionaler Spielort per OpenStreetMap-Geosuche beim Anlegen eines Spiels — alle Spielorte lassen sich in *Spiele & Archiv* auf einer interaktiven Karte anzeigen.
 - **CSV-Export:** Excel-kompatible CSV-Datei (UTF-8 mit BOM, `;`-getrennt) teilen oder speichern.
 - **Komplett-Backup (JSON):** Alle Spieler, Spiele und Einstellungen sichern, teilen und z. B. auf einem neuen Handy wiederherstellen.
 
