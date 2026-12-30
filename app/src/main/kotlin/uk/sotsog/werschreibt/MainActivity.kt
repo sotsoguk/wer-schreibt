@@ -53,6 +53,7 @@ import uk.sotsog.werschreibt.ui.SchafkopfViewModel
 import uk.sotsog.werschreibt.ui.screens.NewSessionDialog
 import uk.sotsog.werschreibt.ui.screens.PlayersScreen
 import uk.sotsog.werschreibt.ui.screens.RulesScreen
+import uk.sotsog.werschreibt.ui.screens.SessionExportSheet
 import uk.sotsog.werschreibt.ui.screens.SessionStatsSheet
 import uk.sotsog.werschreibt.ui.screens.SessionsScreen
 import uk.sotsog.werschreibt.ui.screens.TableScreen
@@ -86,6 +87,7 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
     var currentTab by rememberSaveable { mutableStateOf(AppTab.TABLE) }
     var showNewSessionDialog by rememberSaveable { mutableStateOf(false) }
     var statsSessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRestoreBackup by remember { mutableStateOf<AppDatabaseState?>(null) }
     var pendingImportSession by remember { mutableStateOf<SharedSessionPackage?>(null) }
 
@@ -252,14 +254,7 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                             onDeleteSession = { viewModel.deleteSession(it) },
                             onRequestNewSession = { showNewSessionDialog = true },
                             onOpenSessionStats = { statsSessionId = it.id },
-                            onShareSession = { session ->
-                                CsvExportHelper.shareSessionPackage(
-                                    context = context,
-                                    sessionJson = viewModel.exportSessionPackageJson(session),
-                                    sessionTitle = session.title,
-                                    fileName = suggestedSessionFileName(session)
-                                )
-                            },
+                            onShareSession = { exportSessionId = it.id },
                             onImportSession = {
                                 importSessionLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                             }
@@ -341,38 +336,58 @@ fun SchafkopfApp(viewModel: SchafkopfViewModel = viewModel()) {
                 SessionStatsSheet(
                     session = statsSession,
                     playerNames = playerNames,
-                    onShareCsv = {
-                        CsvExportHelper.shareSessionCsv(context, statsSession, playerNames)
-                    },
-                    onSaveCsv = {
-                        pendingSaveSession = statsSession
-                        saveCsvLauncher.launch(SchafkopfCsvExporter.suggestedFileName(statsSession))
-                    },
+                    onOpenExport = { exportSessionId = statsSession.id },
+                    onDismiss = { statsSessionId = null }
+                )
+            }
+
+            val exportSession = remember(exportSessionId, uiState.db.sessions) {
+                exportSessionId?.let { id -> uiState.db.sessions.firstOrNull { it.id == id } }
+            }
+            if (exportSession != null) {
+                val playerNames = exportSession.playerIds.mapIndexed { idx, id ->
+                    uiState.activePlayerMap[id]?.name ?: "Spieler ${idx + 1}"
+                }
+                SessionExportSheet(
+                    session = exportSession,
                     onSharePdf = {
+                        exportSessionId = null
                         runCatching {
-                            val pdfFile = SchafkopfPdfExporter.exportToCacheFile(context, statsSession, playerNames)
-                            CsvExportHelper.sharePdfFile(context, pdfFile, statsSession.title)
+                            val pdfFile = SchafkopfPdfExporter.exportToCacheFile(context, exportSession, playerNames)
+                            CsvExportHelper.sharePdfFile(context, pdfFile, exportSession.title)
                         }.onFailure {
                             Toast.makeText(context, "PDF-Export fehlgeschlagen: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
                         }
                     },
                     onSavePdf = {
-                        pendingSavePdfSession = statsSession
-                        savePdfLauncher.launch(SchafkopfPdfExporter.suggestedPdfFileName(statsSession))
+                        exportSessionId = null
+                        pendingSavePdfSession = exportSession
+                        savePdfLauncher.launch(SchafkopfPdfExporter.suggestedPdfFileName(exportSession))
                     },
                     onShareSessionPackage = {
+                        exportSessionId = null
                         CsvExportHelper.shareSessionPackage(
                             context = context,
-                            sessionJson = viewModel.exportSessionPackageJson(statsSession),
-                            sessionTitle = statsSession.title,
-                            fileName = suggestedSessionFileName(statsSession)
+                            sessionJson = viewModel.exportSessionPackageJson(exportSession),
+                            sessionTitle = exportSession.title,
+                            fileName = suggestedSessionFileName(exportSession)
                         )
                     },
                     onSaveSessionPackage = {
-                        pendingExportPackageSession = statsSession
-                        saveSessionPackageLauncher.launch(suggestedSessionFileName(statsSession))
+                        exportSessionId = null
+                        pendingExportPackageSession = exportSession
+                        saveSessionPackageLauncher.launch(suggestedSessionFileName(exportSession))
                     },
-                    onDismiss = { statsSessionId = null }
+                    onShareCsv = {
+                        exportSessionId = null
+                        CsvExportHelper.shareSessionCsv(context, exportSession, playerNames)
+                    },
+                    onSaveCsv = {
+                        exportSessionId = null
+                        pendingSaveSession = exportSession
+                        saveCsvLauncher.launch(SchafkopfCsvExporter.suggestedFileName(exportSession))
+                    },
+                    onDismiss = { exportSessionId = null }
                 )
             }
 

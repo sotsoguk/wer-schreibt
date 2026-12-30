@@ -63,11 +63,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.sotsog.werschreibt.domain.GameSession
 import uk.sotsog.werschreibt.domain.Player
 import uk.sotsog.werschreibt.domain.SchafkopfEngine
 import uk.sotsog.werschreibt.domain.formatAmount
+import uk.sotsog.werschreibt.ui.theme.LocalAppDarkTheme
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -75,64 +77,51 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.asinh
 import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
 
-private const val TILE_SIZE_PX = 256
 private const val MIN_ZOOM = 4
 private const val MAX_ZOOM = 18
 
-private object OsmTileLoader {
+private object FastMapTileLoader {
     private val memoryCache = object : LinkedHashMap<String, ImageBitmap>(120, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 120
     }
 
-    fun getFromMemory(z: Int, x: Int, y: Int): ImageBitmap? = synchronized(memoryCache) {
-        memoryCache["$z/$x/$y"]
+    fun getFromMemory(style: String, z: Int, x: Int, y: Int): ImageBitmap? = synchronized(memoryCache) {
+        memoryCache["$style/$z/$x/$y"]
     }
 
-    suspend fun loadTile(context: Context, z: Int, x: Int, y: Int): ImageBitmap? {
-        val key = "$z/$x/$y"
-        getFromMemory(z, x, y)?.let { return it }
+    suspend fun loadTile(context: Context, style: String, z: Int, x: Int, y: Int): ImageBitmap? {
+        val key = "$style/$z/$x/$y"
+        getFromMemory(style, z, x, y)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val cacheDir = File(context.cacheDir, "osm_tiles/$z/$x")
+            val cacheDir = File(context.cacheDir, "map_tiles/$style/$z/$x")
             val tileFile = File(cacheDir, "$y.png")
 
             val bytes: ByteArray? = if (tileFile.exists() && tileFile.length() > 0) {
                 runCatching { tileFile.readBytes() }.getOrNull()
             } else {
-                runCatching {
-                    val url = URL("https://tile.openstreetmap.org/$z/$x/$y.png")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 8_000
-                        readTimeout = 8_000
-                        setRequestProperty("User-Agent", "WerSchreibtApp/1.5 (Android Schafkopf Scorekeeper)")
-                    }
-                    try {
-                        if (conn.responseCode in 200..299) {
-                            val data = conn.inputStream.readBytes()
-                            cacheDir.mkdirs()
-                            runCatching { tileFile.writeBytes(data) }
-                            data
-                        } else {
-                            null
-                        }
-                    } finally {
-                        conn.disconnect()
-                    }
-                }.getOrNull()
+                // Minimalistische, sehr kleine & CDN-gecachte CARTO-Positron-Kacheln (sofortiges Laden)
+                val subdomain = listOf("a", "b", "c", "d")[((x + y) and 3)]
+                val primaryUrl = "https://$subdomain.basemaps.cartocdn.com/$style/$z/$x/$y.png"
+                val fallbackUrl = "https://tile.openstreetmap.org/$z/$x/$y.png"
+
+                fetchTileBytes(primaryUrl) ?: fetchTileBytes(fallbackUrl)
+            }?.also { data ->
+                if (!tileFile.exists()) {
+                    cacheDir.mkdirs()
+                    runCatching { tileFile.writeBytes(data) }
+                }
             }
 
             if (bytes != null) {
@@ -146,33 +135,49 @@ private object OsmTileLoader {
             }
         }
     }
+
+    private fun fetchTileBytes(urlStr: String): ByteArray? = runCatching {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("User-Agent", "WerSchreibtApp/1.5 (Android Schafkopf Scorekeeper)")
+        }
+        try {
+            if (conn.responseCode in 200..299) conn.inputStream.readBytes() else null
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
 }
 
-private fun lonToWorldX(lon: Double, zoom: Int): Double {
+private fun lonToWorldX(lon: Double, zoom: Int, tilePx: Int): Double {
     val n = 2.0.pow(zoom)
-    return ((lon + 180.0) / 360.0) * n * TILE_SIZE_PX
+    return ((lon + 180.0) / 360.0) * n * tilePx
 }
 
-private fun latToWorldY(lat: Double, zoom: Int): Double {
+private fun latToWorldY(lat: Double, zoom: Int, tilePx: Int): Double {
     val clamped = lat.coerceIn(-85.0511, 85.0511)
     val rad = Math.toRadians(clamped)
     val n = 2.0.pow(zoom)
-    return ((1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0) * n * TILE_SIZE_PX
+    return ((1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0) * n * tilePx
 }
 
-private fun worldXToLon(worldX: Double, zoom: Int): Double {
+private fun worldXToLon(worldX: Double, zoom: Int, tilePx: Int): Double {
     val n = 2.0.pow(zoom)
-    return (worldX / (n * TILE_SIZE_PX)) * 360.0 - 180.0
+    return (worldX / (n * tilePx)) * 360.0 - 180.0
 }
 
-private fun worldYToLat(worldY: Double, zoom: Int): Double {
+private fun worldYToLat(worldY: Double, zoom: Int, tilePx: Int): Double {
     val n = 2.0.pow(zoom)
-    val mercN = PI - 2.0 * PI * (worldY / (n * TILE_SIZE_PX))
+    val mercN = PI - 2.0 * PI * (worldY / (n * tilePx))
     return Math.toDegrees(atan(sinh(mercN)))
 }
 
 /**
- * Interaktive OpenStreetMap-Kartenansicht aller Spiele mit hinterlegtem Ort.
+ * Schnelle, minimalistische Kartenansicht aller Spiele mit hinterlegtem Ort.
+ * Skaliert Kacheln sauber auf Display-DPI (nur ca. 6-9 Kacheln statt 40+ auf High-DPI-Handys)
+ * und lädt alle sichtbaren Kacheln parallel aus einem schnellen CDN + lokalem Disk-Cache.
  */
 @Composable
 fun SessionsMapView(
@@ -184,9 +189,13 @@ fun SessionsMapView(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val isDark = LocalAppDarkTheme.current
+    val mapStyle = if (isDark) "dark_all" else "light_all"
+    // 256 dp pro Kachel -> auf High-DPI-Displays (wie S26 Ultra) nur 6-9 statt ~45 Kacheln nötig!
+    val tilePx = remember(density) { with(density) { 256.dp.roundToPx() }.coerceAtLeast(256) }
+
     val locatedSessions = remember(sessions) { sessions.filter { it.location != null } }
 
-    // Standard-Mittelpunkt: Bayern (München) falls keine Orte vorhanden
     var centerLat by remember { mutableDoubleStateOf(48.137154) }
     var centerLon by remember { mutableDoubleStateOf(11.576124) }
     var zoom by remember { mutableIntStateOf(7) }
@@ -212,7 +221,7 @@ fun SessionsMapView(
         val spanLat = (maxLat - minLat).coerceAtLeast(0.005)
         val spanLon = (maxLon - minLon).coerceAtLeast(0.005)
         zoom = if (locatedSessions.size == 1) {
-            13
+            12
         } else {
             val maxSpan = max(spanLat, spanLon)
             when {
@@ -263,12 +272,12 @@ fun SessionsMapView(
         return
     }
 
-    val tileBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
-    val centerWorldX = lonToWorldX(centerLon, zoom)
-    val centerWorldY = latToWorldY(centerLat, zoom)
+    val tileBitmaps = remember(mapStyle) { mutableStateMapOf<String, ImageBitmap>() }
+    val centerWorldX = lonToWorldX(centerLon, zoom, tilePx)
+    val centerWorldY = latToWorldY(centerLat, zoom, tilePx)
     val maxTileIndex = (1 shl zoom) - 1
 
-    val visibleTiles = remember(centerWorldX, centerWorldY, zoom, viewportSize) {
+    val visibleTiles = remember(centerWorldX, centerWorldY, zoom, viewportSize, tilePx) {
         if (viewportSize.width == 0 || viewportSize.height == 0) {
             emptyList()
         } else {
@@ -277,10 +286,10 @@ fun SessionsMapView(
             val topWorld = centerWorldY - viewportSize.height / 2.0
             val bottomWorld = centerWorldY + viewportSize.height / 2.0
 
-            val minTx = floor(leftWorld / TILE_SIZE_PX).toInt()
-            val maxTx = ceil(rightWorld / TILE_SIZE_PX).toInt()
-            val minTy = floor(topWorld / TILE_SIZE_PX).toInt().coerceAtLeast(0)
-            val maxTy = ceil(bottomWorld / TILE_SIZE_PX).toInt().coerceAtMost(maxTileIndex)
+            val minTx = floor(leftWorld / tilePx).toInt()
+            val maxTx = ceil(rightWorld / tilePx).toInt()
+            val minTy = floor(topWorld / tilePx).toInt().coerceAtLeast(0)
+            val maxTy = ceil(bottomWorld / tilePx).toInt().coerceAtMost(maxTileIndex)
 
             buildList {
                 for (tx in minTx..maxTx) {
@@ -293,18 +302,21 @@ fun SessionsMapView(
         }
     }
 
-    LaunchedEffect(visibleTiles) {
+    // Alle sichtbaren Kacheln PARALLEL laden (instantan!)
+    LaunchedEffect(visibleTiles, mapStyle) {
         for ((tileCoord, _) in visibleTiles) {
             val (tz, tx, ty) = tileCoord
-            val key = "$tz/$tx/$ty"
+            val key = "$mapStyle/$tz/$tx/$ty"
             if (key !in tileBitmaps) {
-                val cached = OsmTileLoader.getFromMemory(tz, tx, ty)
+                val cached = FastMapTileLoader.getFromMemory(mapStyle, tz, tx, ty)
                 if (cached != null) {
                     tileBitmaps[key] = cached
                 } else {
-                    val loaded = OsmTileLoader.loadTile(context, tz, tx, ty)
-                    if (loaded != null) {
-                        tileBitmaps[key] = loaded
+                    launch {
+                        val loaded = FastMapTileLoader.loadTile(context, mapStyle, tz, tx, ty)
+                        if (loaded != null) {
+                            tileBitmaps[key] = loaded
+                        }
                     }
                 }
             }
@@ -319,15 +331,15 @@ fun SessionsMapView(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (isDark) Color(0xFF1E2226) else Color(0xFFE9ECEF))
             .onSizeChanged { viewportSize = it }
-            .pointerInput(zoom) {
+            .pointerInput(zoom, tilePx) {
                 var zoomAccum = 1f
                 detectTransformGestures { _, pan, gestureZoom, _ ->
-                    val newWorldX = lonToWorldX(centerLon, zoom) - pan.x
-                    val newWorldY = latToWorldY(centerLat, zoom) - pan.y
-                    centerLon = worldXToLon(newWorldX, zoom).coerceIn(-180.0, 180.0)
-                    centerLat = worldYToLat(newWorldY, zoom).coerceIn(-85.0, 85.0)
+                    val newWorldX = lonToWorldX(centerLon, zoom, tilePx) - pan.x
+                    val newWorldY = latToWorldY(centerLat, zoom, tilePx) - pan.y
+                    centerLon = worldXToLon(newWorldX, zoom, tilePx).coerceIn(-180.0, 180.0)
+                    centerLat = worldYToLat(newWorldY, zoom, tilePx).coerceIn(-85.0, 85.0)
 
                     zoomAccum *= gestureZoom
                     if (zoomAccum >= 1.35f && zoom < MAX_ZOOM) {
@@ -340,20 +352,20 @@ fun SessionsMapView(
                 }
             }
     ) {
-        // OSM-Kacheln zeichnen
+        // Kacheln zeichnen
         Canvas(modifier = Modifier.fillMaxSize()) {
             val halfW = size.width / 2.0
             val halfH = size.height / 2.0
             for ((tileCoord, rawTx) in visibleTiles) {
                 val (tz, tx, ty) = tileCoord
-                val key = "$tz/$tx/$ty"
+                val key = "$mapStyle/$tz/$tx/$ty"
                 val bmp = tileBitmaps[key] ?: continue
-                val screenX = (rawTx * TILE_SIZE_PX - centerWorldX + halfW).roundToInt()
-                val screenY = (ty * TILE_SIZE_PX - centerWorldY + halfH).roundToInt()
+                val screenX = (rawTx * tilePx - centerWorldX + halfW).roundToInt()
+                val screenY = (ty * tilePx - centerWorldY + halfH).roundToInt()
                 drawImage(
                     image = bmp,
                     dstOffset = IntOffset(screenX, screenY),
-                    dstSize = IntSize(TILE_SIZE_PX + 1, TILE_SIZE_PX + 1)
+                    dstSize = IntSize(tilePx + 1, tilePx + 1)
                 )
             }
         }
@@ -365,8 +377,8 @@ fun SessionsMapView(
 
             locatedSessions.forEach { session ->
                 val loc = session.location ?: return@forEach
-                val sx = (lonToWorldX(loc.longitude, zoom) - centerWorldX + viewportSize.width / 2.0).roundToInt()
-                val sy = (latToWorldY(loc.latitude, zoom) - centerWorldY + viewportSize.height / 2.0).roundToInt()
+                val sx = (lonToWorldX(loc.longitude, zoom, tilePx) - centerWorldX + viewportSize.width / 2.0).roundToInt()
+                val sy = (latToWorldY(loc.latitude, zoom, tilePx) - centerWorldY + viewportSize.height / 2.0).roundToInt()
                 if (sx in -64..(viewportSize.width + 64) && sy in -64..(viewportSize.height + 64)) {
                     val isSelected = session.id == selectedSessionId
                     Surface(
@@ -436,7 +448,7 @@ fun SessionsMapView(
             }
         }
 
-        // OpenStreetMap Attribution
+        // Attribution
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -445,7 +457,7 @@ fun SessionsMapView(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
         ) {
             Text(
-                text = "© OpenStreetMap-Mitwirkende",
+                text = "© OpenStreetMap · © CARTO",
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )

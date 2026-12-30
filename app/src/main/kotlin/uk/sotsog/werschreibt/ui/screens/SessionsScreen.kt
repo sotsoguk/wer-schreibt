@@ -290,19 +290,17 @@ private fun SessionCard(
                     }
                 }
                 Row {
-                    if (session.isClosed) {
-                        IconButton(onClick = onShare) {
-                            Icon(
-                                Icons.Default.Share,
-                                contentDescription = "Spiel an Freunde teilen",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = "Teilen & Exportieren",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                     IconButton(onClick = onStats) {
                         Icon(
                             Icons.Default.BarChart,
-                            contentDescription = "Statistik & Exporte",
+                            contentDescription = "Statistik",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
